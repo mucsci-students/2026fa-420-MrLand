@@ -1,0 +1,824 @@
+{
+    "config": {
+        "rooms": [
+            {
+                "name": "Room 101",
+                "capacity": 40,
+                "features": [
+                    "projector",
+                    "whiteboard"
+                ],
+                "times": null
+            },
+            {
+                "name": "Room 102",
+                "capacity": 35,
+                "features": [
+                    "projector",
+                    "whiteboard"
+                ],
+                "times": null
+            },
+            {
+                "name": "Room 205",
+                "capacity": 30,
+                "features": [
+                    "projector",
+                    "hyflex"
+                ],
+                "times": null
+            },
+            {
+                "name": "Room 210",
+                "capacity": 28,
+                "features": [
+                    "projector",
+                    "whiteboard"
+                ],
+                "times": null
+            },
+            {
+                "name": "Lecture Hall A",
+                "capacity": 120,
+                "features": [
+                    "projector",
+                    "microphone",
+                    "accessible"
+                ],
+                "times": null
+            },
+            {
+                "name": "Lecture Hall B",
+                "capacity": 90,
+                "features": [
+                    "projector",
+                    "microphone"
+                ],
+                "times": null
+            }
+        ],
+        "labs": [
+            {
+                "name": "Lab A",
+                "capacity": 24,
+                "features": [
+                    "computers",
+                    "projector"
+                ],
+                "times": null
+            },
+            {
+                "name": "Lab B",
+                "capacity": 22,
+                "features": [
+                    "computers",
+                    "electronics"
+                ],
+                "times": null
+            },
+            {
+                "name": "Network Lab",
+                "capacity": 20,
+                "features": [
+                    "networking",
+                    "computers"
+                ],
+                "times": null
+            }
+        ],
+        "courses": [
+            {
+                "course_id": "CMSC 101",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 90,
+                "room": [
+                    "Lecture Hall A"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Smith"
+                ],
+                "modality": "in_person",
+                "required_room_features": [
+                    "projector"
+                ],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 101",
+                "section_id": "02",
+                "credits": 3,
+                "capacity": 75,
+                "room": [
+                    "Lecture Hall B"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Rivera"
+                ],
+                "modality": "in_person",
+                "required_room_features": [
+                    "projector"
+                ],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 105",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 32,
+                "room": [
+                    "Room 101"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Chen"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 105",
+                "section_id": "02",
+                "credits": 3,
+                "capacity": 28,
+                "room": [
+                    "Room 102"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Brown"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 220",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 24,
+                "room": [
+                    "Room 205"
+                ],
+                "lab": [
+                    "Lab A"
+                ],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Jones"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [
+                    "computers"
+                ],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 220",
+                "section_id": "02",
+                "credits": 3,
+                "capacity": 22,
+                "room": [
+                    "Room 210"
+                ],
+                "lab": [
+                    "Lab B"
+                ],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Garcia"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 301",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 28,
+                "room": [
+                    "Room 101",
+                    "Room 205"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Patel"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 310",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 18,
+                "room": [],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Rivera"
+                ],
+                "modality": "online",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 320",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 24,
+                "room": [
+                    "Room 102",
+                    "Room 210"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Chen"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 340",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 20,
+                "room": [
+                    "Room 205"
+                ],
+                "lab": [
+                    "Network Lab"
+                ],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Garcia"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [
+                    "networking"
+                ],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 360",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 24,
+                "room": [
+                    "Room 101",
+                    "Room 102"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Smith"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 420",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 24,
+                "room": [
+                    "Room 205",
+                    "Room 210"
+                ],
+                "lab": [
+                    "Lab A"
+                ],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Jones"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [
+                    "computers"
+                ],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 430",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 20,
+                "room": [
+                    "Room 210"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Brown"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 450",
+                "section_id": "01",
+                "credits": 3,
+                "capacity": 16,
+                "room": [
+                    "Room 205"
+                ],
+                "lab": [
+                    "Network Lab"
+                ],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Patel"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [
+                    "networking"
+                ],
+                "reserve_room_during_lab": true
+            },
+            {
+                "course_id": "CMSC 490",
+                "section_id": "01",
+                "credits": 1,
+                "capacity": 12,
+                "room": [
+                    "Room 101"
+                ],
+                "lab": [],
+                "conflicts": [],
+                "faculty": [
+                    "Dr. Wilson"
+                ],
+                "modality": "in_person",
+                "required_room_features": [],
+                "required_lab_features": [],
+                "reserve_room_during_lab": true
+            }
+        ],
+        "faculty": [
+            {
+                "name": "Dr. Smith",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 3,
+                "unique_course_limit": 3,
+                "times": {
+                    "MON": [
+                        {
+                            "start": "08:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "WED": [
+                        {
+                            "start": "08:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "FRI": [
+                        {
+                            "start": "08:00",
+                            "end": "16:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 101": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            },
+            {
+                "name": "Dr. Rivera",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 3,
+                "unique_course_limit": 3,
+                "times": {
+                    "MON": [
+                        {
+                            "start": "08:00",
+                            "end": "18:00"
+                        }
+                    ],
+                    "TUE": [
+                        {
+                            "start": "08:00",
+                            "end": "18:00"
+                        }
+                    ],
+                    "THU": [
+                        {
+                            "start": "08:00",
+                            "end": "18:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 310": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            },
+            {
+                "name": "Dr. Chen",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 3,
+                "unique_course_limit": 3,
+                "times": {
+                    "MON": [
+                        {
+                            "start": "09:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "WED": [
+                        {
+                            "start": "09:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "FRI": [
+                        {
+                            "start": "09:00",
+                            "end": "16:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 105": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            },
+            {
+                "name": "Dr. Brown",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 3,
+                "unique_course_limit": 3,
+                "times": {
+                    "TUE": [
+                        {
+                            "start": "08:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "THU": [
+                        {
+                            "start": "08:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "FRI": [
+                        {
+                            "start": "10:00",
+                            "end": "16:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 430": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            },
+            {
+                "name": "Dr. Jones",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 3,
+                "unique_course_limit": 3,
+                "times": {
+                    "TUE": [
+                        {
+                            "start": "08:00",
+                            "end": "18:00"
+                        }
+                    ],
+                    "THU": [
+                        {
+                            "start": "08:00",
+                            "end": "18:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 220": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            },
+            {
+                "name": "Dr. Garcia",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 3,
+                "unique_course_limit": 3,
+                "times": {
+                    "MON": [
+                        {
+                            "start": "10:00",
+                            "end": "18:00"
+                        }
+                    ],
+                    "WED": [
+                        {
+                            "start": "10:00",
+                            "end": "18:00"
+                        }
+                    ],
+                    "FRI": [
+                        {
+                            "start": "10:00",
+                            "end": "16:00"
+                        }
+                    ],
+                    "TUE": [
+                        {
+                            "start": "10:00",
+                            "end": "18:00"
+                        }
+                    ],
+                    "THU": [
+                        {
+                            "start": "10:00",
+                            "end": "18:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 340": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            },
+            {
+                "name": "Dr. Patel",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 3,
+                "unique_course_limit": 3,
+                "times": {
+                    "MON": [
+                        {
+                            "start": "09:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "TUE": [
+                        {
+                            "start": "09:00",
+                            "end": "17:00"
+                        }
+                    ],
+                    "THU": [
+                        {
+                            "start": "09:00",
+                            "end": "17:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 450": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            },
+            {
+                "name": "Dr. Wilson",
+                "maximum_credits": 15,
+                "maximum_days": 5,
+                "minimum_credits": 1,
+                "unique_course_limit": 3,
+                "times": {
+                    "WED": [
+                        {
+                            "start": "15:00",
+                            "end": "18:00"
+                        }
+                    ]
+                },
+                "course_preferences": {
+                    "CMSC 490": 5
+                },
+                "room_preferences": {},
+                "lab_preferences": {},
+                "mandatory_days": []
+            }
+        ]
+    },
+    "time_slot_config": {
+        "times": {
+            "MON": [
+                {
+                    "start": "08:00",
+                    "spacing": 30,
+                    "end": "18:00"
+                }
+            ],
+            "TUE": [
+                {
+                    "start": "08:00",
+                    "spacing": 30,
+                    "end": "18:00"
+                }
+            ],
+            "WED": [
+                {
+                    "start": "08:00",
+                    "spacing": 30,
+                    "end": "18:00"
+                }
+            ],
+            "THU": [
+                {
+                    "start": "08:00",
+                    "spacing": 30,
+                    "end": "18:00"
+                }
+            ],
+            "FRI": [
+                {
+                    "start": "08:00",
+                    "spacing": 30,
+                    "end": "18:00"
+                }
+            ]
+        },
+        "classes": [
+            {
+                "credits": 3,
+                "meetings": [
+                    {
+                        "day": "MON",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": false,
+                        "delivery": "in_person"
+                    },
+                    {
+                        "day": "WED",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": false,
+                        "delivery": "in_person"
+                    },
+                    {
+                        "day": "FRI",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": false,
+                        "delivery": "in_person"
+                    }
+                ],
+                "disabled": false,
+                "start_time": null
+            },
+            {
+                "credits": 3,
+                "meetings": [
+                    {
+                        "day": "TUE",
+                        "start_time": null,
+                        "duration": 75,
+                        "lab": false,
+                        "delivery": "in_person"
+                    },
+                    {
+                        "day": "THU",
+                        "start_time": null,
+                        "duration": 75,
+                        "lab": false,
+                        "delivery": "in_person"
+                    }
+                ],
+                "disabled": false,
+                "start_time": null
+            },
+            {
+                "credits": 3,
+                "meetings": [
+                    {
+                        "day": "MON",
+                        "start_time": null,
+                        "duration": 50,
+                        "lab": false,
+                        "delivery": "in_person"
+                    },
+                    {
+                        "day": "WED",
+                        "start_time": null,
+                        "duration": 50,
+                        "lab": false,
+                        "delivery": "in_person"
+                    },
+                    {
+                        "day": "FRI",
+                        "start_time": null,
+                        "duration": 50,
+                        "lab": false,
+                        "delivery": "in_person"
+                    }
+                ],
+                "disabled": false,
+                "start_time": null
+            },
+            {
+                "credits": 3,
+                "meetings": [
+                    {
+                        "day": "TUE",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": false,
+                        "delivery": "in_person"
+                    },
+                    {
+                        "day": "THU",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": true,
+                        "delivery": "in_person"
+                    }
+                ],
+                "disabled": false,
+                "start_time": null
+            },
+            {
+                "credits": 3,
+                "meetings": [
+                    {
+                        "day": "TUE",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": false,
+                        "delivery": "online"
+                    },
+                    {
+                        "day": "THU",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": false,
+                        "delivery": "online"
+                    }
+                ],
+                "disabled": false,
+                "start_time": null
+            },
+            {
+                "credits": 1,
+                "meetings": [
+                    {
+                        "day": "WED",
+                        "start_time": null,
+                        "duration": 60,
+                        "lab": false,
+                        "delivery": "in_person"
+                    }
+                ],
+                "disabled": false,
+                "start_time": null
+            }
+        ],
+        "max_time_gap": 30,
+        "min_time_overlap": 45
+    },
+    "limit": 25,
+    "optimizer_flags": []
+}

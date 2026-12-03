@@ -59,11 +59,17 @@ def test_resource_layout_sorts_meetings_and_identifies_sections(schedule_entry):
     assert content.startswith(b"%PDF-")
     reader = PdfReader(io.BytesIO(content))
     layout = "\n".join(page.extract_text() for page in reader.pages)
-    assert "Schedule - Room and lab grouping" in layout
+    assert "Schedule - Room and lab calendar" in layout
     assert "Room and lab - Room: Room 101" in layout
+    assert "Monday" in layout
+    assert "Tuesday" in layout
+    assert "Wednesday" in layout
+    assert "Thursday" in layout
+    assert "Friday" in layout
     assert "CMSC 420-01" in layout
     assert "Dr. Smith" in layout
-    assert layout.index("MON") < layout.index("TUE")
+    assert "09:00-09:50" in layout
+    assert "10:00-10:50" in layout
     assert "<schedule>" in layout
     assert float(reader.pages[0].mediabox.width) == 612
     assert float(reader.pages[0].mediabox.height) == 792
@@ -77,7 +83,8 @@ def test_faculty_layout_identifies_resources_and_nonphysical_meetings(schedule_e
     assert export is not None
     layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
     assert "Faculty - Dr. Smith" in layout
-    assert "Room: Room 101" in layout
+    assert "Room:" in layout
+    assert "Room 101" in layout
     assert "Lab: Lab A" in layout
     assert "CMSC 430-02" not in layout
 

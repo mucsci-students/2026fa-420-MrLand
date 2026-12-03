@@ -12,11 +12,10 @@ from xml.sax.saxutils import escape
 import reportlab
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.pdfgen import canvas
 
 from src.models.schedule_viewer_model import ScheduleEntry
 
@@ -68,7 +67,7 @@ class PrintLayoutTemplate(ABC):
         meetings: list[PrintableMeeting],
         group_key: str,
     ) -> bytes:
-        """Run the common layout algorithm using subclass grouping details."""
+        """Build a Monday-Friday calendar for each selected print group."""
         groups = self.group(meetings)
         if group_key == ALL_GROUPS:
             selected_groups = list(groups.items())
@@ -78,107 +77,17 @@ class PrintLayoutTemplate(ABC):
             raise ValueError("Please choose a group available in the selected schedule.")
 
         buffer = BytesIO()
-        document = SimpleDocTemplate(
-            buffer,
-            pagesize=letter,
-            leftMargin=0.55 * inch,
-            rightMargin=0.55 * inch,
-            topMargin=0.55 * inch,
-            bottomMargin=0.55 * inch,
-            title=f"Print schedule - {entry.label}",
-        )
-        title_style = ParagraphStyle(
-            "ScheduleTitle",
-            fontName="Vera-Bold",
-            fontSize=19,
-            leading=23,
-            spaceAfter=4,
-        )
-        schedule_style = ParagraphStyle(
-            "ScheduleName",
-            fontName="Vera",
-            fontSize=9,
-            leading=12,
-            spaceAfter=16,
-        )
-        group_style = ParagraphStyle(
-            "GroupHeading",
-            fontName="Vera-Bold",
-            fontSize=12,
-            leading=15,
-        )
-        column_style = ParagraphStyle(
-            "ColumnHeading",
-            fontName="Vera-Bold",
-            fontSize=8,
-            leading=10,
-        )
-        cell_style = ParagraphStyle(
-            "TableCell",
-            fontName="Vera",
-            fontSize=8,
-            leading=10,
-        )
-        story = [
-            Paragraph(f"Schedule - {escape(self.orientation)} grouping", title_style),
-            Paragraph(f"<b>Schedule:</b> {escape(entry.label)}", schedule_style),
-        ]
-        for index, (key, group_meetings) in enumerate(selected_groups):
-            rows = sorted(
-                group_meetings,
-                key=lambda meeting: (
-                    DAY_ORDER[meeting.day],
-                    meeting.start,
-                    meeting.end,
-                    meeting.course.casefold(),
-                ),
-            )
-            group_heading = f"{self.orientation} - {self.label(key)}"
-            table_data = [
-                [Paragraph(escape(group_heading), group_style), "", "", "", ""],
-                [Paragraph(escape(column), column_style) for column in self.columns()],
-            ]
-            for meeting in rows:
-                table_data.append(
-                    [Paragraph(escape(value), cell_style) for value in self.row_values(meeting)]
-                )
-            table = Table(
-                table_data,
-                colWidths=(2.37 * inch, 1.92 * inch, 0.89 * inch, 1.11 * inch, 1.11 * inch),
-                repeatRows=2,
-            )
-            table.setStyle(
-                TableStyle(
-                    [
-                        ("SPAN", (0, 0), (-1, 0)),
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#dddddd")),
-                        ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#eeeeee")),
-                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#777777")),
-                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                        ("TOPPADDING", (0, 0), (-1, -1), 5),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                    ]
-                )
-            )
-            story.append(table)
-            if index < len(selected_groups) - 1:
-                story.append(Spacer(1, 15))
+        pdf = canvas.Canvas(buffer, pagesize=letter, pageCompression=1)
+        pdf.setTitle(f"Print schedule - {entry.label}")
 
         if not selected_groups:
-            empty_style = ParagraphStyle(
-                "EmptySchedule",
-                fontName="Vera",
-                fontSize=10,
-                leading=14,
-                borderColor=colors.HexColor("#777777"),
-                borderWidth=0.5,
-                borderPadding=12,
-            )
-            story.append(Paragraph("No meetings are available in this schedule.", empty_style))
+            _draw_empty_calendar(pdf, entry, self)
+        else:
+            for key, group_meetings in selected_groups:
+                _draw_calendar_page(pdf, entry, self, key, group_meetings)
+                pdf.showPage()
 
-        document.build(story)
+        pdf.save()
         return buffer.getvalue()
 
 
@@ -249,6 +158,146 @@ PRINT_LAYOUT_TEMPLATES: dict[str, type[PrintLayoutTemplate]] = {
     "resource": ResourcePrintLayoutTemplate,
     "faculty": FacultyPrintLayoutTemplate,
 }
+
+DAYS = (("MON", "Monday"), ("TUE", "Tuesday"), ("WED", "Wednesday"), ("THU", "Thursday"), ("FRI", "Friday"))
+
+
+def _minutes(time_text: str) -> int:
+    hour, minute = (int(part) for part in time_text.split(":"))
+    return hour * 60 + minute
+
+
+def _draw_wrapped_text(pdf: canvas.Canvas, text: str, x: float, y: float, width: float, line_height: float, max_lines: int) -> None:
+    words = text.split()
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if pdf.stringWidth(candidate, "Vera", 7) <= width:
+            current = candidate
+        else:
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    for line in lines[:max_lines]:
+        pdf.drawString(x, y, line)
+        y -= line_height
+
+
+def _draw_calendar_page(
+    pdf: canvas.Canvas,
+    entry: ScheduleEntry,
+    template: PrintLayoutTemplate,
+    key: str,
+    meetings: list[PrintableMeeting],
+) -> None:
+    page_width, page_height = letter
+    margin = 0.45 * inch
+    top = page_height - margin
+    left = margin
+
+    pdf.setFillColor(colors.HexColor("#ffffff"))
+    pdf.rect(0, 0, page_width, page_height, fill=1, stroke=0)
+    pdf.setFillColor(colors.HexColor("#111827"))
+    pdf.setFont("Vera-Bold", 16)
+    pdf.drawString(left, top - 18, f"Schedule - {template.orientation} calendar")
+    pdf.setFont("Vera", 8)
+    pdf.drawString(left, top - 34, f"Schedule: {entry.label}")
+    pdf.setFont("Vera-Bold", 11)
+    pdf.drawString(left, top - 52, f"{template.orientation} - {template.label(key)}")
+
+    grid_top = top - 72
+    grid_bottom = margin + 18
+    time_width = 0.48 * inch
+    grid_width = page_width - 2 * margin - time_width
+    day_width = grid_width / 5
+    grid_height = grid_top - grid_bottom
+
+    pdf.setFillColor(colors.HexColor("#dbeafe"))
+    pdf.rect(left + time_width, grid_top - 24, grid_width, 24, fill=1, stroke=0)
+    pdf.setFillColor(colors.HexColor("#1f2937"))
+    pdf.setFont("Vera-Bold", 9)
+    for index, (day_code, day_name) in enumerate(DAYS):
+        x = left + time_width + index * day_width
+        pdf.drawCentredString(x + day_width / 2, grid_top - 16, day_name)
+
+    earliest = min((_minutes(m.start) for m in meetings), default=8 * 60)
+    latest = max((_minutes(m.end) for m in meetings), default=17 * 60)
+    start_minute = max(8 * 60, (earliest // 60) * 60)
+    end_minute = min(18 * 60, ((latest + 59) // 60) * 60)
+
+    for hour in range(start_minute // 60, end_minute // 60 + 1):
+        minute = hour * 60
+        y = grid_top - 24 - ((minute - start_minute) / (end_minute - start_minute)) * (grid_height - 24)
+        pdf.setStrokeColor(colors.HexColor("#cbd5e1"))
+        pdf.setLineWidth(0.45)
+        pdf.line(left + time_width, y, left + time_width + grid_width, y)
+        if minute <= end_minute:
+            pdf.setFillColor(colors.HexColor("#64748b"))
+            pdf.setFont("Vera", 7)
+            hour_label = f"{hour % 12 or 12}:00 {'AM' if hour < 12 else 'PM'}"
+            pdf.drawRightString(left + time_width - 4, y - 3, hour_label)
+
+    pdf.setStrokeColor(colors.HexColor("#94a3b8"))
+    pdf.setLineWidth(0.7)
+    pdf.rect(left + time_width, grid_bottom, grid_width, grid_height - 24, fill=0, stroke=1)
+    for index in range(6):
+        x = left + time_width + index * day_width
+        pdf.line(x, grid_top - 24, x, grid_bottom)
+
+    palette = (
+        colors.HexColor("#dbeafe"), colors.HexColor("#ede9fe"),
+        colors.HexColor("#dcfce7"), colors.HexColor("#ffedd5"),
+        colors.HexColor("#fce7f3"),
+    )
+    usable_top = grid_top - 24
+    usable_height = grid_height - 24
+    for meeting in meetings:
+        day_index = DAY_ORDER[meeting.day]
+        meeting_start = max(_minutes(meeting.start), start_minute)
+        meeting_end = min(_minutes(meeting.end), end_minute)
+        if meeting_end <= meeting_start:
+            continue
+        y_top = usable_top - ((meeting_start - start_minute) / (end_minute - start_minute)) * usable_height
+        y_bottom = usable_top - ((meeting_end - start_minute) / (end_minute - start_minute)) * usable_height
+        card_height = max(y_top - y_bottom - 2, 10)
+        card_y = y_bottom + 1
+        card_x = left + time_width + day_index * day_width + 3
+        card_width = day_width - 6
+        color_index = sum((ord(char) for char in meeting.course)) % len(palette)
+        pdf.setFillColor(palette[color_index])
+        pdf.setStrokeColor(colors.HexColor("#64748b"))
+        pdf.roundRect(card_x, card_y, card_width, card_height, 3, fill=1, stroke=1)
+        pdf.setFillColor(colors.HexColor("#172554"))
+        pdf.setFont("Vera-Bold", 7)
+        text_y = card_y + card_height - 9
+        _draw_wrapped_text(pdf, meeting.course, card_x + 4, text_y, card_width - 8, 8, 2)
+        pdf.setFont("Vera", 6)
+        detail = f"{meeting.start}-{meeting.end}"
+        if template.orientation == "Faculty":
+            resource = (
+                meeting.resource_name
+                if meeting.resource_type in {"Online", "Unassigned"}
+                else f"{meeting.resource_type}: {meeting.resource_name}"
+            )
+            detail += f" | {resource}"
+        else:
+            detail += f" | {meeting.faculty}"
+        _draw_wrapped_text(pdf, detail, card_x + 4, card_y + card_height - 24, card_width - 8, 7, 2)
+
+
+def _draw_empty_calendar(pdf: canvas.Canvas, entry: ScheduleEntry, template: PrintLayoutTemplate) -> None:
+    page_width, page_height = letter
+    pdf.setFillColor(colors.HexColor("#111827"))
+    pdf.setFont("Vera-Bold", 16)
+    pdf.drawString(0.55 * inch, page_height - 0.75 * inch, f"Schedule - {template.orientation} calendar")
+    pdf.setFont("Vera", 9)
+    pdf.drawString(0.55 * inch, page_height - 1.05 * inch, f"Schedule: {entry.label}")
+    pdf.setStrokeColor(colors.HexColor("#777777"))
+    pdf.roundRect(0.55 * inch, page_height - 2.0 * inch, page_width - 1.1 * inch, 0.65 * inch, 4, fill=0, stroke=1)
+    pdf.drawString(0.75 * inch, page_height - 1.66 * inch, "No meetings are available in this schedule.")
 
 
 def print_group_options(entry: ScheduleEntry | None, orientation: str) -> dict[str, str]:
