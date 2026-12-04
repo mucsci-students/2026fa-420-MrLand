@@ -180,13 +180,15 @@ def _draw_wrapped_text(
     width: float,
     line_height: float,
     max_lines: int,
-) -> None:
+    font_name: str = "Vera",
+    font_size: float = 7,
+) -> tuple[list[str], bool]:
     words = text.split()
     lines: list[str] = []
     current = ""
     for word in words:
         candidate = f"{current} {word}".strip()
-        if pdf.stringWidth(candidate, "Vera", 7) <= width:
+        if pdf.stringWidth(candidate, font_name, font_size) <= width:
             current = candidate
         else:
             if current:
@@ -194,9 +196,12 @@ def _draw_wrapped_text(
             current = word
     if current:
         lines.append(current)
+
+    overflow = len(lines) > max_lines
     for line in lines[:max_lines]:
         pdf.drawString(x, y, line)
         y -= line_height
+    return lines[max_lines:], overflow
 
 
 def _draw_calendar_page(
@@ -238,8 +243,11 @@ def _draw_calendar_page(
 
     earliest = min((_minutes(m.start) for m in meetings), default=8 * 60)
     latest = max((_minutes(m.end) for m in meetings), default=17 * 60)
-    start_minute = max(8 * 60, (earliest // 60) * 60)
-    end_minute = min(18 * 60, ((latest + 59) // 60) * 60)
+    start_minute = (earliest // 60) * 60
+    end_minute = ((latest + 59) // 60) * 60
+
+    if end_minute <= start_minute:
+        end_minute = start_minute + 60
 
     for hour in range(start_minute // 60, end_minute // 60 + 1):
         minute = hour * 60
@@ -273,12 +281,18 @@ def _draw_calendar_page(
     )
     usable_top = grid_top - 24
     usable_height = grid_height - 24
+    overflow_meetings: list[PrintableMeeting] = []
     for meeting in meetings:
         day_index = DAY_ORDER[meeting.day]
-        meeting_start = max(_minutes(meeting.start), start_minute)
-        meeting_end = min(_minutes(meeting.end), end_minute)
-        if meeting_end <= meeting_start:
+        meeting_start_value = _minutes(meeting.start)
+        meeting_end_value = _minutes(meeting.end)
+        if meeting_end_value <= meeting_start_value:
             continue
+        if meeting_end_value < start_minute or meeting_start_value >= end_minute:
+            overflow_meetings.append(meeting)
+            continue
+        meeting_start = max(meeting_start_value, start_minute)
+        meeting_end = min(meeting_end_value, end_minute)
         y_top = (
             usable_top
             - ((meeting_start - start_minute) / (end_minute - start_minute)) * usable_height
@@ -298,7 +312,17 @@ def _draw_calendar_page(
         pdf.setFillColor(colors.HexColor("#172554"))
         pdf.setFont("Vera-Bold", 7)
         text_y = card_y + card_height - 9
-        _draw_wrapped_text(pdf, meeting.course, card_x + 4, text_y, card_width - 8, 8, 2)
+        course_overflow, _ = _draw_wrapped_text(
+            pdf,
+            meeting.course,
+            card_x + 4,
+            text_y,
+            card_width - 8,
+            8,
+            2,
+            font_name="Vera-Bold",
+            font_size=7,
+        )
         pdf.setFont("Vera", 6)
         detail = f"{meeting.start}-{meeting.end}"
         if template.orientation == "Faculty":
@@ -310,7 +334,86 @@ def _draw_calendar_page(
             detail += f" | {resource}"
         else:
             detail += f" | {meeting.faculty}"
-        _draw_wrapped_text(pdf, detail, card_x + 4, card_y + card_height - 24, card_width - 8, 7, 2)
+
+        detail_start_y = card_y + card_height - 24
+        detail_space = max(detail_start_y - card_y - 4, 0)
+        detail_max_lines = max(1, int(detail_space // 7))
+        detail_overflow = False
+
+        if template.orientation == "Faculty" and resource:
+            time_detail = f"{meeting.start}-{meeting.end}"
+            if pdf.stringWidth(f"{time_detail} | {resource}", "Vera", 6) > card_width - 8:
+                _, time_overflow = _draw_wrapped_text(
+                    pdf,
+                    time_detail,
+                    card_x + 4,
+                    detail_start_y,
+                    card_width - 8,
+                    7,
+                    detail_max_lines,
+                    font_name="Vera",
+                    font_size=6,
+                )
+                detail_overflow = time_overflow
+                if detail_max_lines > 1:
+                    _, resource_overflow = _draw_wrapped_text(
+                        pdf,
+                        resource,
+                        card_x + 4,
+                        detail_start_y - 7,
+                        card_width - 8,
+                        7,
+                        detail_max_lines - 1,
+                        font_name="Vera",
+                        font_size=6,
+                    )
+                    detail_overflow = detail_overflow or resource_overflow
+            else:
+                _, detail_overflow = _draw_wrapped_text(
+                    pdf,
+                    detail,
+                    card_x + 4,
+                    detail_start_y,
+                    card_width - 8,
+                    7,
+                    detail_max_lines,
+                    font_name="Vera",
+                    font_size=6,
+                )
+        else:
+            _, detail_overflow = _draw_wrapped_text(
+                pdf,
+                detail,
+                card_x + 4,
+                detail_start_y,
+                card_width - 8,
+                7,
+                detail_max_lines,
+                font_name="Vera",
+                font_size=6,
+            )
+        if course_overflow or detail_overflow:
+            pdf.setFillColor(colors.HexColor("#991b1b"))
+            pdf.setFont("Vera-Bold", 5)
+            if card_height >= 20:
+                pdf.drawRightString(card_x + card_width - 4, card_y + 3, "…")
+
+    if overflow_meetings:
+        pdf.setFillColor(colors.HexColor("#7f1d1d"))
+        pdf.setFont("Vera-Bold", 8)
+        overflow_y = grid_bottom - 10
+        pdf.drawString(left, overflow_y, "Out-of-hours meetings:")
+        pdf.setFont("Vera", 7)
+        overflow_y -= 9
+        for meeting in overflow_meetings:
+            if overflow_y < margin:
+                break
+            pdf.drawString(
+                left,
+                overflow_y,
+                f"{meeting.day} {meeting.start}-{meeting.end} | {meeting.course} | {meeting.faculty}",
+            )
+            overflow_y -= 8
 
 
 def _draw_empty_calendar(
