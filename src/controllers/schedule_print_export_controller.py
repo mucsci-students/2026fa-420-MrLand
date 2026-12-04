@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from typing import ClassVar
-from xml.sax.saxutils import escape
 
 import reportlab
 from reportlab.lib import colors
@@ -266,7 +265,7 @@ def _draw_calendar_page(
         card_y = y_bottom + 1
         card_x = left + time_width + day_index * day_width + 3
         card_width = day_width - 6
-        color_index = sum((ord(char) for char in meeting.course)) % len(palette)
+        color_index = sum(ord(char) for char in meeting.course) % len(palette)
         pdf.setFillColor(palette[color_index])
         pdf.setStrokeColor(colors.HexColor("#64748b"))
         pdf.roundRect(card_x, card_y, card_width, card_height, 3, fill=1, stroke=1)
