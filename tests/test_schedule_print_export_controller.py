@@ -99,6 +99,91 @@ def test_faculty_layout_identifies_resources_and_nonphysical_meetings(schedule_e
     assert "Online" in online_layout
 
 
+def test_long_faculty_resource_marks_detail_overflow():
+    entry = ScheduleEntry(
+        label="Overflow schedule",
+        config_name="overflow",
+        source="generated",
+        records=[
+            {
+                "course": "CMSC 500-01",
+                "faculty": "Dr. Long Name",
+                "room": "A room name that does not fit in a single-line meeting card",
+                "lab": "",
+                "times": "MON 09:00-09:01",
+            }
+        ],
+    )
+
+    export, error = export_print_schedule(entry, "faculty", "faculty:Dr. Long Name")
+
+    assert error is None
+    assert export is not None
+    layout = "\n".join(
+        page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages
+    )
+    assert "09:00-09:01" in layout
+
+
+def test_calendar_defaults_to_8am_to_6pm():
+    entry = ScheduleEntry(
+        label="Default hours",
+        config_name="default_hours",
+        source="generated",
+        records=[{
+            "course": "CMSC 100-01",
+            "faculty": "Dr. Smith",
+            "room": "Room 100",
+            "lab": "",
+            "times": "MON 09:00-09:50",
+        }],
+    )
+
+    export, error = export_print_schedule(entry, "resource", "Room:Room 100")
+
+    assert error is None
+    assert export is not None
+    layout = "\n".join(
+        page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages
+    )
+    assert "8:00 AM" in layout
+    assert "6:00 PM" in layout
+
+
+def test_calendar_expands_to_meetings_before_8am_and_after_6pm():
+    entry = ScheduleEntry(
+        label="Extended hours",
+        config_name="extended_hours",
+        source="generated",
+        records=[
+            {
+                "course": "CMSC 101-01",
+                "faculty": "Dr. Early",
+                "room": "Room 101",
+                "lab": "",
+                "times": "MON 07:15-08:05",
+            },
+            {
+                "course": "CMSC 102-01",
+                "faculty": "Dr. Late",
+                "room": "Room 102",
+                "lab": "",
+                "times": "TUE 18:30-20:00",
+            },
+        ],
+    )
+
+    export, error = export_print_schedule(entry, "resource", ALL_GROUPS)
+
+    assert error is None
+    assert export is not None
+    layout = "\n".join(
+        page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages
+    )
+    assert "7:00 AM" in layout
+    assert "8:00 PM" in layout
+
+
 def test_empty_schedule_returns_labeled_print_layout():
     entry = ScheduleEntry(
         label="Empty schedule",
