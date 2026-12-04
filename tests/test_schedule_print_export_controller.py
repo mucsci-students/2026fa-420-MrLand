@@ -6,6 +6,7 @@ from pypdf import PdfReader
 from src.controllers.schedule_print_export_controller import (
     ALL_GROUPS,
     PrintableMeeting,
+    _course_color_map,
     _draw_wrapped_text,
     _meeting_lanes,
     export_print_schedule,
@@ -71,11 +72,150 @@ def test_resource_layout_sorts_meetings_and_identifies_sections(schedule_entry):
     assert "Friday" in layout
     assert "CMSC 420-01" in layout
     assert "Dr. Smith" in layout
-    assert "09:00-09:50" in layout
-    assert "10:00-10:50" in layout
+    assert "Room 101" in layout
+    assert "Lab A" in layout
+    assert "9:00 AM-9:50 AM" in layout
+    assert "10:00 AM-10:50 AM" in layout
     assert "<schedule>" in layout
     assert float(reader.pages[0].mediabox.width) == 612
     assert float(reader.pages[0].mediabox.height) == 792
+
+
+def test_resource_exports_include_all_meetings_for_each_courses_resources():
+    entry = ScheduleEntry(
+        label="Resource course meetings",
+        config_name="resource_course_meetings",
+        source="generated",
+        records=[
+            {
+                "course": "CMSC 140.01",
+                "faculty": "Hardy",
+                "room": "Roddy 136",
+                "lab": "Linux",
+                "times": "MON 09:00-09:50,TUE 11:00-11:50^,WED 13:00-13:50",
+            },
+            {
+                "course": "CMSC 140.02",
+                "faculty": "Hardy",
+                "room": "Roddy 136",
+                "lab": "Linux",
+                "times": "MON 10:00-10:50,TUE 12:00-12:50^,WED 14:00-14:50",
+            },
+            {
+                "course": "CMSC 155.01",
+                "faculty": "Hardy",
+                "room": "Roddy 136",
+                "lab": "Linux",
+                "times": "THU 15:00-15:50^",
+            },
+            {
+                "course": "CMSC 152.01",
+                "faculty": "Hardy",
+                "room": "Roddy 147",
+                "lab": "Mac",
+                "times": "MON 15:00-15:50,TUE 16:00-16:50^",
+            },
+        ],
+    )
+
+    expected_times = (
+        "9:00 AM-9:50 AM",
+        "11:00 AM-11:50 AM",
+        "1:00 PM-1:50 PM",
+        "10:00 AM-10:50 AM",
+        "12:00 PM-12:50 PM",
+        "2:00 PM-2:50 PM",
+        "3:00 PM-3:50 PM",
+    )
+    for group in ("Room:Roddy 136", "Lab:Linux"):
+        export, error = export_print_schedule(entry, "resource", group)
+
+        assert error is None
+        assert export is not None
+        layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
+        assert "CMSC 140.01" in layout
+        assert "CMSC 140.02" in layout
+        assert "CMSC 155.01" in layout
+        assert "CMSC 152.01" not in layout
+        assert "Linux" in layout
+        for expected_time in expected_times:
+            assert expected_time in layout
+
+    export, error = export_print_schedule(entry, "resource", ALL_GROUPS)
+
+    assert error is None
+    assert export is not None
+    pages = [page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages]
+    assert len(pages) == 4
+    expected_page_courses = {
+        "Room and lab - Room: Roddy 136": {
+            "CMSC 140.01",
+            "CMSC 140.02",
+            "CMSC 155.01",
+        },
+        "Room and lab - Room: Roddy 147": {"CMSC 152.01"},
+        "Room and lab - Lab: Linux": {
+            "CMSC 140.01",
+            "CMSC 140.02",
+            "CMSC 155.01",
+        },
+        "Room and lab - Lab: Mac": {"CMSC 152.01"},
+    }
+    for heading, expected_courses in expected_page_courses.items():
+        page = next(page for page in pages if heading in page)
+        actual_courses = {
+            course
+            for course in ("CMSC 140.01", "CMSC 140.02", "CMSC 155.01", "CMSC 152.01")
+            if course in page
+        }
+        assert actual_courses == expected_courses
+
+    for heading in (
+        "Room and lab - Room: Roddy 136",
+        "Room and lab - Lab: Linux",
+    ):
+        page = next(page for page in pages if heading in page)
+        for expected_time in expected_times:
+            assert expected_time in page
+
+
+def test_selected_room_and_lab_exports_expand_courses_like_the_viewer():
+    entry = ScheduleEntry(
+        label="Other resource course meetings",
+        config_name="other_resource_course_meetings",
+        source="generated",
+        records=[
+            {
+                "course": "CMSC 152.01",
+                "faculty": "Hardy",
+                "room": "Roddy 147",
+                "lab": "Mac",
+                "times": "MON 09:00-09:50,TUE 11:00-11:50^",
+            },
+            {
+                "course": "CMSC 160.01",
+                "faculty": "Hardy",
+                "room": "Mac",
+                "lab": "Audio",
+                "times": "WED 13:00-13:50,THU 15:00-15:50^",
+            },
+        ],
+    )
+
+    expected_courses = {
+        "Room:Roddy 147": {"CMSC 152.01"},
+        "Lab:Mac": {"CMSC 152.01", "CMSC 160.01"},
+        "Room:Mac": {"CMSC 152.01", "CMSC 160.01"},
+        "Lab:Audio": {"CMSC 160.01"},
+    }
+    for group, included_courses in expected_courses.items():
+        export, error = export_print_schedule(entry, "resource", group)
+
+        assert error is None
+        assert export is not None
+        layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
+        actual_courses = {course for course in ("CMSC 152.01", "CMSC 160.01") if course in layout}
+        assert actual_courses == included_courses
 
 
 def test_faculty_layout_identifies_resources_and_nonphysical_meetings(schedule_entry):
@@ -86,9 +226,9 @@ def test_faculty_layout_identifies_resources_and_nonphysical_meetings(schedule_e
     assert export is not None
     layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
     assert "Faculty - Dr. Smith" in layout
-    assert "Room:" in layout
     assert "Room 101" in layout
-    assert "Lab: Lab A" in layout
+    assert "Lab A" in layout
+    assert "Lab: Lab A" not in layout
     assert "CMSC 430-02" not in layout
 
     online_export, online_error = export_print_schedule(
@@ -123,10 +263,10 @@ def test_long_faculty_resource_marks_detail_overflow():
     assert error is None
     assert export is not None
     layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
-    assert "09:00-09:01" in layout
+    assert "9:00 AM-9:01 AM" in layout
 
 
-def test_calendar_defaults_to_8am_to_6pm():
+def test_calendar_matches_viewer_hours_for_the_selected_meetings():
     entry = ScheduleEntry(
         label="Default hours",
         config_name="default_hours",
@@ -147,8 +287,9 @@ def test_calendar_defaults_to_8am_to_6pm():
     assert error is None
     assert export is not None
     layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
-    assert "8:00 AM" in layout
-    assert "6:00 PM" in layout
+    assert "9:00 AM" in layout
+    assert "8:00 AM" not in layout
+    assert "6:00 PM" not in layout
 
 
 def test_calendar_expands_to_meetings_before_8am_and_after_6pm():
@@ -180,10 +321,11 @@ def test_calendar_expands_to_meetings_before_8am_and_after_6pm():
     assert export is not None
     layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
     assert "7:00 AM" in layout
+    assert "7:00 PM" in layout
     assert "8:00 PM" in layout
 
 
-def test_calendar_labels_midnight_as_am_and_noon_as_pm():
+def test_calendar_formats_meeting_times_with_am_and_pm():
     entry = ScheduleEntry(
         label="Midnight endpoint",
         config_name="midnight",
@@ -194,8 +336,15 @@ def test_calendar_labels_midnight_as_am_and_noon_as_pm():
                 "faculty": "Dr. Smith",
                 "room": "Room 101",
                 "lab": "",
-                "times": "MON 23:00-23:50",
-            }
+                "times": "MON 23:00-24:00",
+            },
+            {
+                "course": "CMSC 102-01",
+                "faculty": "Dr. Jones",
+                "room": "Room 101",
+                "lab": "",
+                "times": "TUE 12:00-13:00",
+            },
         ],
     )
 
@@ -206,6 +355,8 @@ def test_calendar_labels_midnight_as_am_and_noon_as_pm():
     layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
     assert "12:00 PM" in layout
     assert "12:00 AM" in layout
+    assert "11:00 PM-12:00 AM" in layout
+    assert "12:00 PM-1:00 PM" in layout
 
 
 def test_oversized_words_are_split_to_fit_the_text_width():
@@ -286,6 +437,29 @@ def test_overlapping_meetings_use_separate_lanes_in_the_same_day():
     reader.pages[0].extract_text(visitor_text=collect_course_positions)
     assert set(course_positions) == {"ALPHA", "BRAVO"}
     assert course_positions["ALPHA"] != course_positions["BRAVO"]
+
+
+def test_pdf_course_colors_match_by_name_and_use_viewer_palette():
+    meetings = [
+        PrintableMeeting(
+            f"CS{course_number:03}",
+            "Dr. Smith",
+            "Room",
+            "101",
+            "MON",
+            "09:00",
+            "10:00",
+        )
+        for course_number in range(100, 113)
+    ]
+    meetings.append(PrintableMeeting("CS100", "Dr. Smith", "Room", "101", "TUE", "09:00", "10:00"))
+
+    course_colors = _course_color_map(meetings)
+
+    assert course_colors["CS100"] == "#d4e8ed"
+    assert course_colors["CS101"] == "#e4dcf5"
+    assert len(course_colors) == 13
+    assert course_colors["CS112"] == course_colors["CS100"]
 
 
 def test_empty_schedule_returns_labeled_print_layout():

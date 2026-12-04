@@ -16,6 +16,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
+from src.models.schedule_calendar_palette import COURSE_COLORS_LIGHT
 from src.models.schedule_viewer_model import ScheduleEntry
 
 ALL_GROUPS = "__all__"
@@ -69,12 +70,18 @@ class PrintLayoutTemplate(ABC):
         """Build a Monday-Friday calendar for each selected print group."""
         groups = self.group(meetings)
         if group_key == ALL_GROUPS:
-            selected_groups = list(groups.items())
+            selected_groups = [
+                (key, self._meetings_for_group(key, groups, meetings, entry.records))
+                for key in groups
+            ]
         elif group_key in groups:
-            selected_groups = [(group_key, groups[group_key])]
+            selected_groups = [
+                (group_key, self._meetings_for_group(group_key, groups, meetings, entry.records))
+            ]
         else:
             raise ValueError("Please choose a group available in the selected schedule.")
 
+        course_colors = _course_color_map(meetings)
         buffer = BytesIO()
         pdf = canvas.Canvas(buffer, pagesize=letter, pageCompression=1)
         pdf.setTitle(f"Print schedule - {entry.label}")
@@ -83,11 +90,20 @@ class PrintLayoutTemplate(ABC):
             _draw_empty_calendar(pdf, entry, self)
         else:
             for key, group_meetings in selected_groups:
-                _draw_calendar_page(pdf, entry, self, key, group_meetings)
+                _draw_calendar_page(pdf, entry, self, key, group_meetings, course_colors)
                 pdf.showPage()
 
         pdf.save()
         return buffer.getvalue()
+
+    def _meetings_for_group(
+        self,
+        group_key: str,
+        groups: dict[str, list[PrintableMeeting]],
+        meetings: list[PrintableMeeting],
+        _records: list[dict[str, str]],
+    ) -> list[PrintableMeeting]:
+        return groups[group_key]
 
 
 class ResourcePrintLayoutTemplate(PrintLayoutTemplate):
@@ -114,6 +130,25 @@ class ResourcePrintLayoutTemplate(PrintLayoutTemplate):
             )
         }
 
+    def _meetings_for_group(
+        self,
+        group_key: str,
+        groups: dict[str, list[PrintableMeeting]],
+        meetings: list[PrintableMeeting],
+        _records: list[dict[str, str]],
+    ) -> list[PrintableMeeting]:
+        """Include all meetings for courses assigned to a selected room or lab."""
+        selected_resource = group_key.split(":", 1)[1]
+        selected_courses = {
+            record.get("course", "").strip()
+            for record in _records
+            if record.get("course", "").strip()
+            and selected_resource in (record.get("room", "").strip(), record.get("lab", "").strip())
+        }
+        if not selected_courses:
+            return groups[group_key]
+        return [meeting for meeting in meetings if meeting.course in selected_courses]
+
     def columns(self) -> tuple[str, ...]:
         return "Course / section", "Faculty", "Day", "Start", "End"
 
@@ -122,7 +157,13 @@ class ResourcePrintLayoutTemplate(PrintLayoutTemplate):
         return f"{resource_type}: {name}"
 
     def row_values(self, meeting: PrintableMeeting) -> tuple[str, ...]:
-        return meeting.course, meeting.faculty, meeting.day, meeting.start, meeting.end
+        return (
+            meeting.course,
+            meeting.faculty,
+            meeting.day,
+            _format_time_ampm(meeting.start),
+            _format_time_ampm(meeting.end),
+        )
 
     @staticmethod
     def _key(meeting: PrintableMeeting) -> str:
@@ -150,7 +191,13 @@ class FacultyPrintLayoutTemplate(PrintLayoutTemplate):
             if meeting.resource_type in {"Online", "Unassigned"}
             else f"{meeting.resource_type}: {meeting.resource_name}"
         )
-        return meeting.course, resource, meeting.day, meeting.start, meeting.end
+        return (
+            meeting.course,
+            resource,
+            meeting.day,
+            _format_time_ampm(meeting.start),
+            _format_time_ampm(meeting.end),
+        )
 
 
 PRINT_LAYOUT_TEMPLATES: dict[str, type[PrintLayoutTemplate]] = {
@@ -170,6 +217,20 @@ DAYS = (
 def _minutes(time_text: str) -> int:
     hour, minute = (int(part) for part in time_text.split(":"))
     return hour * 60 + minute
+
+
+def _format_time_ampm(time_text: str) -> str:
+    hour, minute = (int(part) for part in time_text.split(":"))
+    normalized_hour = hour % 24
+    return f"{normalized_hour % 12 or 12}:{minute:02d} {'AM' if normalized_hour < 12 else 'PM'}"
+
+
+def _course_color_map(meetings: list[PrintableMeeting]) -> dict[str, str]:
+    course_names = sorted({meeting.course for meeting in meetings})
+    return {
+        course: COURSE_COLORS_LIGHT[index % len(COURSE_COLORS_LIGHT)]
+        for index, course in enumerate(course_names)
+    }
 
 
 def _draw_wrapped_text(
@@ -275,6 +336,7 @@ def _draw_calendar_page(
     template: PrintLayoutTemplate,
     key: str,
     meetings: list[PrintableMeeting],
+    course_colors: dict[str, str],
 ) -> None:
     page_width, page_height = letter
     margin = 0.45 * inch
@@ -318,13 +380,15 @@ def _draw_calendar_page(
         default=18 * 60,
     )
 
-    start_minute = min(8 * 60, (earliest // 60) * 60)
-    end_minute = max(18 * 60, ((latest + 59) // 60) * 60)
+    start_minute = (earliest // 60) * 60
+    end_minute = ((latest + 59) // 60) * 60
+    if not valid_meetings:
+        start_minute, end_minute = 8 * 60, 18 * 60
 
     if end_minute <= start_minute:
         end_minute = start_minute + 60
 
-    for hour in range(start_minute // 60, end_minute // 60 + 1):
+    for hour in range(start_minute // 60, end_minute // 60):
         minute = hour * 60
         y = (
             grid_top
@@ -347,13 +411,6 @@ def _draw_calendar_page(
         x = left + time_width + index * day_width
         pdf.line(x, grid_top - 24, x, grid_bottom)
 
-    palette = (
-        colors.HexColor("#dbeafe"),
-        colors.HexColor("#ede9fe"),
-        colors.HexColor("#dcfce7"),
-        colors.HexColor("#ffedd5"),
-        colors.HexColor("#fce7f3"),
-    )
     usable_top = grid_top - 24
     usable_height = grid_height - 24
     meeting_lanes = _meeting_lanes(meetings)
@@ -379,8 +436,7 @@ def _draw_calendar_page(
         lane_gap = 2
         card_width = (day_width - 6 - lane_gap * (lane_count - 1)) / lane_count
         card_x = left + time_width + day_index * day_width + 3 + lane * (card_width + lane_gap)
-        color_index = sum(ord(char) for char in meeting.course) % len(palette)
-        pdf.setFillColor(palette[color_index])
+        pdf.setFillColor(colors.HexColor(course_colors[meeting.course]))
         pdf.setStrokeColor(colors.HexColor("#64748b"))
         pdf.roundRect(card_x, card_y, card_width, card_height, 3, fill=1, stroke=1)
         pdf.setFillColor(colors.HexColor("#172554"))
@@ -398,16 +454,13 @@ def _draw_calendar_page(
             font_size=7,
         )
         pdf.setFont("Vera", 6)
-        detail = f"{meeting.start}-{meeting.end}"
+        time_detail = f"{_format_time_ampm(meeting.start)}-{_format_time_ampm(meeting.end)}"
+        resource = meeting.resource_name
+        detail = time_detail
         if template.orientation == "Faculty":
-            resource = (
-                meeting.resource_name
-                if meeting.resource_type in {"Online", "Unassigned"}
-                else f"{meeting.resource_type}: {meeting.resource_name}"
-            )
             detail += f" | {resource}"
         else:
-            detail += f" | {meeting.faculty}"
+            detail += f" | {resource} | {meeting.faculty}"
 
         detail_start_y = card_y + card_height - 24
         detail_space = max(detail_start_y - card_y - 4, 0)
@@ -415,7 +468,6 @@ def _draw_calendar_page(
         detail_overflow = False
 
         if template.orientation == "Faculty" and resource:
-            time_detail = f"{meeting.start}-{meeting.end}"
             if pdf.stringWidth(f"{time_detail} | {resource}", "Vera", 6) > card_width - 8:
                 _, time_overflow = _draw_wrapped_text(
                     pdf,
