@@ -158,7 +158,13 @@ PRINT_LAYOUT_TEMPLATES: dict[str, type[PrintLayoutTemplate]] = {
     "faculty": FacultyPrintLayoutTemplate,
 }
 
-DAYS = (("MON", "Monday"), ("TUE", "Tuesday"), ("WED", "Wednesday"), ("THU", "Thursday"), ("FRI", "Friday"))
+DAYS = (
+    ("MON", "Monday"),
+    ("TUE", "Tuesday"),
+    ("WED", "Wednesday"),
+    ("THU", "Thursday"),
+    ("FRI", "Friday"),
+)
 
 
 def _minutes(time_text: str) -> int:
@@ -166,7 +172,15 @@ def _minutes(time_text: str) -> int:
     return hour * 60 + minute
 
 
-def _draw_wrapped_text(pdf: canvas.Canvas, text: str, x: float, y: float, width: float, line_height: float, max_lines: int) -> None:
+def _draw_wrapped_text(
+    pdf: canvas.Canvas,
+    text: str,
+    x: float,
+    y: float,
+    width: float,
+    line_height: float,
+    max_lines: int,
+) -> None:
     words = text.split()
     lines: list[str] = []
     current = ""
@@ -229,7 +243,11 @@ def _draw_calendar_page(
 
     for hour in range(start_minute // 60, end_minute // 60 + 1):
         minute = hour * 60
-        y = grid_top - 24 - ((minute - start_minute) / (end_minute - start_minute)) * (grid_height - 24)
+        y = (
+            grid_top
+            - 24
+            - ((minute - start_minute) / (end_minute - start_minute)) * (grid_height - 24)
+        )
         pdf.setStrokeColor(colors.HexColor("#cbd5e1"))
         pdf.setLineWidth(0.45)
         pdf.line(left + time_width, y, left + time_width + grid_width, y)
@@ -247,8 +265,10 @@ def _draw_calendar_page(
         pdf.line(x, grid_top - 24, x, grid_bottom)
 
     palette = (
-        colors.HexColor("#dbeafe"), colors.HexColor("#ede9fe"),
-        colors.HexColor("#dcfce7"), colors.HexColor("#ffedd5"),
+        colors.HexColor("#dbeafe"),
+        colors.HexColor("#ede9fe"),
+        colors.HexColor("#dcfce7"),
+        colors.HexColor("#ffedd5"),
         colors.HexColor("#fce7f3"),
     )
     usable_top = grid_top - 24
@@ -259,8 +279,14 @@ def _draw_calendar_page(
         meeting_end = min(_minutes(meeting.end), end_minute)
         if meeting_end <= meeting_start:
             continue
-        y_top = usable_top - ((meeting_start - start_minute) / (end_minute - start_minute)) * usable_height
-        y_bottom = usable_top - ((meeting_end - start_minute) / (end_minute - start_minute)) * usable_height
+        y_top = (
+            usable_top
+            - ((meeting_start - start_minute) / (end_minute - start_minute)) * usable_height
+        )
+        y_bottom = (
+            usable_top
+            - ((meeting_end - start_minute) / (end_minute - start_minute)) * usable_height
+        )
         card_height = max(y_top - y_bottom - 2, 10)
         card_y = y_bottom + 1
         card_x = left + time_width + day_index * day_width + 3
@@ -287,16 +313,30 @@ def _draw_calendar_page(
         _draw_wrapped_text(pdf, detail, card_x + 4, card_y + card_height - 24, card_width - 8, 7, 2)
 
 
-def _draw_empty_calendar(pdf: canvas.Canvas, entry: ScheduleEntry, template: PrintLayoutTemplate) -> None:
+def _draw_empty_calendar(
+    pdf: canvas.Canvas, entry: ScheduleEntry, template: PrintLayoutTemplate
+) -> None:
     page_width, page_height = letter
     pdf.setFillColor(colors.HexColor("#111827"))
     pdf.setFont("Vera-Bold", 16)
-    pdf.drawString(0.55 * inch, page_height - 0.75 * inch, f"Schedule - {template.orientation} calendar")
+    pdf.drawString(
+        0.55 * inch, page_height - 0.75 * inch, f"Schedule - {template.orientation} calendar"
+    )
     pdf.setFont("Vera", 9)
     pdf.drawString(0.55 * inch, page_height - 1.05 * inch, f"Schedule: {entry.label}")
     pdf.setStrokeColor(colors.HexColor("#777777"))
-    pdf.roundRect(0.55 * inch, page_height - 2.0 * inch, page_width - 1.1 * inch, 0.65 * inch, 4, fill=0, stroke=1)
-    pdf.drawString(0.75 * inch, page_height - 1.66 * inch, "No meetings are available in this schedule.")
+    pdf.roundRect(
+        0.55 * inch,
+        page_height - 2.0 * inch,
+        page_width - 1.1 * inch,
+        0.65 * inch,
+        4,
+        fill=0,
+        stroke=1,
+    )
+    pdf.drawString(
+        0.75 * inch, page_height - 1.66 * inch, "No meetings are available in this schedule."
+    )
 
 
 def print_group_options(entry: ScheduleEntry | None, orientation: str) -> dict[str, str]:
