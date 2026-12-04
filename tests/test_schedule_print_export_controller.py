@@ -5,6 +5,9 @@ from pypdf import PdfReader
 
 from src.controllers.schedule_print_export_controller import (
     ALL_GROUPS,
+    PrintableMeeting,
+    _draw_wrapped_text,
+    _meeting_lanes,
     export_print_schedule,
     print_group_options,
 )
@@ -178,6 +181,112 @@ def test_calendar_expands_to_meetings_before_8am_and_after_6pm():
     layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
     assert "7:00 AM" in layout
     assert "8:00 PM" in layout
+
+
+def test_calendar_labels_midnight_as_am_and_noon_as_pm():
+    entry = ScheduleEntry(
+        label="Midnight endpoint",
+        config_name="midnight",
+        source="generated",
+        records=[
+            {
+                "course": "CMSC 101-01",
+                "faculty": "Dr. Smith",
+                "room": "Room 101",
+                "lab": "",
+                "times": "MON 23:00-23:50",
+            }
+        ],
+    )
+
+    export, error = export_print_schedule(entry, "resource", "Room:Room 101")
+
+    assert error is None
+    assert export is not None
+    layout = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(export[0])).pages)
+    assert "12:00 PM" in layout
+    assert "12:00 AM" in layout
+
+
+def test_oversized_words_are_split_to_fit_the_text_width():
+    from reportlab.pdfbase import pdfmetrics
+
+    class RecordingCanvas:
+        def __init__(self):
+            self.drawn = []
+
+        def stringWidth(self, text, font_name, font_size):
+            return pdfmetrics.stringWidth(text, font_name, font_size)
+
+        def drawString(self, *args):
+            self.drawn.append(args[2])
+
+    pdf = RecordingCanvas()
+    width = pdfmetrics.stringWidth("W" * 20, "Vera", 7)
+    remainder, overflow = _draw_wrapped_text(
+        pdf, "W" * 100, 0, 0, width, 8, 2, font_name="Vera", font_size=7
+    )
+
+    assert len(pdf.drawn) == 2
+    assert all(pdf.stringWidth(line, "Vera", 7) <= width for line in pdf.drawn)
+    assert overflow
+    assert remainder
+
+    normal_pdf = RecordingCanvas()
+    normal_width = pdfmetrics.stringWidth("Room", "Vera", 7)
+    _draw_wrapped_text(
+        normal_pdf, "Room 101", 0, 0, normal_width, 8, 2, font_name="Vera", font_size=7
+    )
+    assert normal_pdf.drawn == ["Room", "101"]
+
+
+def test_overlapping_meetings_use_separate_lanes_in_the_same_day():
+    meetings = [
+        PrintableMeeting("CMSC 100-01", "Dr. Smith", "Online", "Online", "MON", "09:00", "10:00"),
+        PrintableMeeting("CMSC 200-01", "Dr. Jones", "Online", "Online", "MON", "09:30", "10:30"),
+        PrintableMeeting("CMSC 300-01", "Dr. Lee", "Online", "Online", "MON", "10:30", "11:30"),
+    ]
+
+    lanes = _meeting_lanes(meetings)
+
+    assert lanes == {0: (0, 2), 1: (1, 2), 2: (0, 1)}
+
+    entry = ScheduleEntry(
+        label="Online overlap",
+        config_name="online_overlap",
+        source="generated",
+        records=[
+            {
+                "course": "ALPHA",
+                "faculty": "Dr. Smith",
+                "room": "",
+                "lab": "",
+                "times": "MON 09:00-10:00@online",
+            },
+            {
+                "course": "BRAVO",
+                "faculty": "Dr. Jones",
+                "room": "",
+                "lab": "",
+                "times": "MON 09:30-10:30@online",
+            },
+        ],
+    )
+    export, error = export_print_schedule(entry, "resource", "Online:Online")
+
+    assert error is None
+    assert export is not None
+    course_positions = {}
+
+    def collect_course_positions(*args):
+        text = args[0]
+        if text in {"ALPHA", "BRAVO"}:
+            course_positions[text] = args[2][4]
+
+    reader = PdfReader(io.BytesIO(export[0]))
+    reader.pages[0].extract_text(visitor_text=collect_course_positions)
+    assert set(course_positions) == {"ALPHA", "BRAVO"}
+    assert course_positions["ALPHA"] != course_positions["BRAVO"]
 
 
 def test_empty_schedule_returns_labeled_print_layout():

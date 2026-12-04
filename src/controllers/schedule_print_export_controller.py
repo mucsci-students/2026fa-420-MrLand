@@ -193,7 +193,25 @@ def _draw_wrapped_text(
         else:
             if current:
                 lines.append(current)
-            current = word
+                current = ""
+            if pdf.stringWidth(word, font_name, font_size) <= width:
+                current = word
+                continue
+
+            pieces: list[str] = []
+            piece = ""
+            for character in word:
+                candidate_piece = f"{piece}{character}"
+                if pdf.stringWidth(candidate_piece, font_name, font_size) <= width:
+                    piece = candidate_piece
+                else:
+                    if piece:
+                        pieces.append(piece)
+                    piece = character
+            if piece:
+                pieces.append(piece)
+            lines.extend(pieces[:-1])
+            current = pieces[-1] if pieces else ""
     if current:
         lines.append(current)
 
@@ -202,6 +220,51 @@ def _draw_wrapped_text(
         pdf.drawString(x, y, line)
         y -= line_height
     return lines[max_lines:], overflow
+
+
+def _meeting_lanes(meetings: list[PrintableMeeting]) -> dict[int, tuple[int, int]]:
+    """Return each meeting's lane and lane count among overlapping meetings that day."""
+    by_day: dict[str, list[tuple[int, int, int]]] = defaultdict(list)
+    for index, meeting in enumerate(meetings):
+        start = _minutes(meeting.start)
+        end = _minutes(meeting.end)
+        if end > start:
+            by_day[meeting.day].append((start, end, index))
+
+    lanes: dict[int, tuple[int, int]] = {}
+    for intervals in by_day.values():
+        intervals.sort()
+        component: list[tuple[int, int, int]] = []
+        component_end = -1
+
+        def assign_component() -> None:
+            lane_ends: list[int] = []
+            assignments: list[tuple[int, int]] = []
+            for start, end, index in component:
+                lane = next(
+                    (lane for lane, lane_end in enumerate(lane_ends) if lane_end <= start),
+                    len(lane_ends),
+                )
+                if lane == len(lane_ends):
+                    lane_ends.append(end)
+                else:
+                    lane_ends[lane] = end
+                assignments.append((index, lane))
+            lane_count = len(lane_ends)
+            for index, lane in assignments:
+                lanes[index] = (lane, lane_count)
+
+        for interval in intervals:
+            start, end, _ = interval
+            if component and start >= component_end:
+                assign_component()
+                component = []
+            component.append(interval)
+            component_end = max(component_end, end)
+        if component:
+            assign_component()
+
+    return lanes
 
 
 def _draw_calendar_page(
@@ -272,7 +335,7 @@ def _draw_calendar_page(
         if minute <= end_minute:
             pdf.setFillColor(colors.HexColor("#64748b"))
             pdf.setFont("Vera", 7)
-            hour_label = f"{hour % 12 or 12}:00 {'AM' if hour < 12 else 'PM'}"
+            hour_label = f"{hour % 12 or 12}:00 {'AM' if hour % 24 < 12 else 'PM'}"
             pdf.drawRightString(left + time_width - 4, y - 3, hour_label)
 
     pdf.setStrokeColor(colors.HexColor("#94a3b8"))
@@ -291,7 +354,8 @@ def _draw_calendar_page(
     )
     usable_top = grid_top - 24
     usable_height = grid_height - 24
-    for meeting in meetings:
+    meeting_lanes = _meeting_lanes(meetings)
+    for meeting_index, meeting in enumerate(meetings):
         day_index = DAY_ORDER[meeting.day]
         meeting_start_value = _minutes(meeting.start)
         meeting_end_value = _minutes(meeting.end)
@@ -309,8 +373,16 @@ def _draw_calendar_page(
         )
         card_height = max(y_top - y_bottom - 2, 10)
         card_y = y_bottom + 1
-        card_x = left + time_width + day_index * day_width + 3
-        card_width = day_width - 6
+        lane, lane_count = meeting_lanes.get(meeting_index, (0, 1))
+        lane_gap = 2
+        card_width = (day_width - 6 - lane_gap * (lane_count - 1)) / lane_count
+        card_x = (
+            left
+            + time_width
+            + day_index * day_width
+            + 3
+            + lane * (card_width + lane_gap)
+        )
         color_index = sum(ord(char) for char in meeting.course) % len(palette)
         pdf.setFillColor(palette[color_index])
         pdf.setStrokeColor(colors.HexColor("#64748b"))
