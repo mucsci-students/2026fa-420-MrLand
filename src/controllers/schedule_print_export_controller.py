@@ -237,10 +237,12 @@ def _meeting_lanes(meetings: list[PrintableMeeting]) -> dict[int, tuple[int, int
         component: list[tuple[int, int, int]] = []
         component_end = -1
 
-        def assign_component() -> None:
+        def assign_component(
+            component_intervals: list[tuple[int, int, int]],
+        ) -> None:
             lane_ends: list[int] = []
             assignments: list[tuple[int, int]] = []
-            for start, end, index in component:
+            for start, end, index in component_intervals:
                 lane = next(
                     (lane for lane, lane_end in enumerate(lane_ends) if lane_end <= start),
                     len(lane_ends),
@@ -257,12 +259,12 @@ def _meeting_lanes(meetings: list[PrintableMeeting]) -> dict[int, tuple[int, int
         for interval in intervals:
             start, end, _ = interval
             if component and start >= component_end:
-                assign_component()
+                assign_component(component)
                 component = []
             component.append(interval)
             component_end = max(component_end, end)
         if component:
-            assign_component()
+            assign_component(component)
 
     return lanes
 
@@ -376,13 +378,7 @@ def _draw_calendar_page(
         lane, lane_count = meeting_lanes.get(meeting_index, (0, 1))
         lane_gap = 2
         card_width = (day_width - 6 - lane_gap * (lane_count - 1)) / lane_count
-        card_x = (
-            left
-            + time_width
-            + day_index * day_width
-            + 3
-            + lane * (card_width + lane_gap)
-        )
+        card_x = left + time_width + day_index * day_width + 3 + lane * (card_width + lane_gap)
         color_index = sum(ord(char) for char in meeting.course) % len(palette)
         pdf.setFillColor(palette[color_index])
         pdf.setStrokeColor(colors.HexColor("#64748b"))

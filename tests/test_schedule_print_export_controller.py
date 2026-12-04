@@ -209,20 +209,18 @@ def test_calendar_labels_midnight_as_am_and_noon_as_pm():
 
 
 def test_oversized_words_are_split_to_fit_the_text_width():
-    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfgen.canvas import Canvas
 
-    class RecordingCanvas:
+    class RecordingCanvas(Canvas):
         def __init__(self):
-            self.drawn = []
+            super().__init__(io.BytesIO())
+            self.drawn: list[str] = []
 
-        def stringWidth(self, text, font_name, font_size):
-            return pdfmetrics.stringWidth(text, font_name, font_size)
-
-        def drawString(self, *args):
-            self.drawn.append(args[2])
+        def drawString(self, x, y, text, *args, **kwargs):
+            self.drawn.append(text)
 
     pdf = RecordingCanvas()
-    width = pdfmetrics.stringWidth("W" * 20, "Vera", 7)
+    width = pdf.stringWidth("W" * 20, "Vera", 7)
     remainder, overflow = _draw_wrapped_text(
         pdf, "W" * 100, 0, 0, width, 8, 2, font_name="Vera", font_size=7
     )
@@ -233,7 +231,7 @@ def test_oversized_words_are_split_to_fit_the_text_width():
     assert remainder
 
     normal_pdf = RecordingCanvas()
-    normal_width = pdfmetrics.stringWidth("Room", "Vera", 7)
+    normal_width = normal_pdf.stringWidth("Room", "Vera", 7)
     _draw_wrapped_text(
         normal_pdf, "Room 101", 0, 0, normal_width, 8, 2, font_name="Vera", font_size=7
     )
@@ -280,8 +278,9 @@ def test_overlapping_meetings_use_separate_lanes_in_the_same_day():
 
     def collect_course_positions(*args):
         text = args[0]
-        if text in {"ALPHA", "BRAVO"}:
-            course_positions[text] = args[2][4]
+        for course in ("ALPHA", "BRAVO"):
+            if course in text:
+                course_positions[course] = args[2][4]
 
     reader = PdfReader(io.BytesIO(export[0]))
     reader.pages[0].extract_text(visitor_text=collect_course_positions)
