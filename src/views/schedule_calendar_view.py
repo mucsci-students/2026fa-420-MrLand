@@ -19,6 +19,11 @@ from nicegui import ui
 from src.controllers.schedule_controller import (
     schedule_controller as controller,
 )
+from src.models.schedule_calendar_palette import (
+    COURSE_BORDER_COLORS,
+    COURSE_COLORS_DARK,
+    COURSE_COLORS_LIGHT,
+)
 from src.models.schedule_viewer_model import ScheduleEntry
 from src.views.schedule_calendar_details import show_meeting_details
 from src.views.schedule_calendar_types import (
@@ -65,6 +70,12 @@ class ScheduleCalendarView:
         self.fullscreen = False
 
         # Adds custom CSS for styling the Calendar
+        def css_palette(colors: tuple[str, ...]) -> str:
+            return "\n".join(
+                f"                    --calendar-course-{index}: {color};"
+                for index, color in enumerate(colors, start=1)
+            )
+
         ui.add_head_html(
             """
             <style>
@@ -72,38 +83,14 @@ class ScheduleCalendarView:
                 :root {
                     --calendar-event-text: #d8e7e8;
                     --calendar-event-details: #e0eaec;
-
-                    --calendar-course-1: #21414a;
-                    --calendar-course-2: #3b3157;
-                    --calendar-course-3: #4a3828;
-                    --calendar-course-4: #293e59;
-                    --calendar-course-5: #49313b;
-                    --calendar-course-6: #304936;
-                    --calendar-course-7: #563c26;
-                    --calendar-course-8: #264653;
-                    --calendar-course-9: #5a2a27;
-                    --calendar-course-10: #3d405b;
-                    --calendar-course-11: #344e41;
-                    --calendar-course-12: #533747;
+                    __DARK_COURSE_PALETTE__
                 }
 
                 /* Lighter event colors for light mode. */
                 html[data-theme="light"] {
                     --calendar-event-text: #17324f;
                     --calendar-event-details: #354c63;
-
-                    --calendar-course-1: #d4e8ed;
-                    --calendar-course-2: #e4dcf5;
-                    --calendar-course-3: #f3e3d0;
-                    --calendar-course-4: #d9e7f7;
-                    --calendar-course-5: #f3dce5;
-                    --calendar-course-6: #dcebdc;
-                    --calendar-course-7: #f5e2c9;
-                    --calendar-course-8: #d3e9e8;
-                    --calendar-course-9: #f3d9d6;
-                    --calendar-course-10: #e2e3f2;
-                    --calendar-course-11: #dce8df;
-                    --calendar-course-12: #eeddf2;
+                    __LIGHT_COURSE_PALETTE__
                 }
                 #schedule-calendar-fullscreen:fullscreen {
                     width: 100%;
@@ -245,7 +232,9 @@ class ScheduleCalendarView:
                     font-size: 9px;
                 }
             </style>
-            """
+            """.replace("__DARK_COURSE_PALETTE__", css_palette(COURSE_COLORS_DARK)).replace(
+                "__LIGHT_COURSE_PALETTE__", css_palette(COURSE_COLORS_LIGHT)
+            )
         )
 
         # add calendar container and content area
@@ -598,21 +587,6 @@ class ScheduleCalendarView:
 
     def _course_color(self, course: str) -> tuple[str, str]:
         # Use the full schedule so a course keeps its color in every view.
-        palette = [
-            ("var(--calendar-course-1)", "#75e6da"),
-            ("var(--calendar-course-2)", "#b8a4ff"),
-            ("var(--calendar-course-3)", "#f0bd82"),
-            ("var(--calendar-course-4)", "#8fc5ff"),
-            ("var(--calendar-course-5)", "#f2a3bd"),
-            ("var(--calendar-course-6)", "#a6dfa9"),
-            ("var(--calendar-course-7)", "#ffc078"),
-            ("var(--calendar-course-8)", "#2a9d8f"),
-            ("var(--calendar-course-9)", "#ff8a80"),
-            ("var(--calendar-course-10)", "#f2cc8f"),
-            ("var(--calendar-course-11)", "#a3b18a"),
-            ("var(--calendar-course-12)", "#e0aaff"),
-        ]
-
         # Use the full schedule so a course keeps its color in every view.
         courses = sorted({str(row.get("course", "")) for row in self.color_schedule})
 
@@ -621,7 +595,11 @@ class ScheduleCalendarView:
         except ValueError:
             index = 0
 
-        return palette[index % len(palette)]
+        index %= len(COURSE_COLORS_LIGHT)
+        return (
+            f"var(--calendar-course-{index + 1})",
+            COURSE_BORDER_COLORS[index],
+        )
 
     # ---------------------------------------------------------
     # Value Formatting Helpers
