@@ -242,9 +242,7 @@ def _draw_calendar_page(
         pdf.drawCentredString(x + day_width / 2, grid_top - 16, day_name)
 
     valid_meetings = [
-        meeting
-        for meeting in meetings
-        if _minutes(meeting.end) > _minutes(meeting.start)
+        meeting for meeting in meetings if _minutes(meeting.end) > _minutes(meeting.start)
     ]
     earliest = min(
         (_minutes(meeting.start) for meeting in valid_meetings),
