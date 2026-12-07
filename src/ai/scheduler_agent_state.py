@@ -8,13 +8,26 @@ from typing import Unpack
 
 from pydantic import ValidationError
 from scheduler.config import (
-    ClassPattern, CombinedConfig, CourseConfig, Day, FacultyConfig,
-    LabConfig, Meeting, RoomConfig, TimeBlock, TimeRange,
+    ClassPattern,
+    CombinedConfig,
+    CourseConfig,
+    Day,
+    FacultyConfig,
+    LabConfig,
+    Meeting,
+    RoomConfig,
+    TimeBlock,
+    TimeRange,
 )
 
 from src.ai.agent_tool_types import (
-    ConfigurationItem, ConfigurationItemCollection, ConfigurationItemType,
-    JsonObject, ScheduleGenerator, ToolResult, ToolResultDetails,
+    ConfigurationItem,
+    ConfigurationItemCollection,
+    ConfigurationItemType,
+    JsonObject,
+    ScheduleGenerator,
+    ToolResult,
+    ToolResultDetails,
 )
 from src.controllers.class_pattern_controller import ClassPatternController
 from src.controllers.course_controller import CourseController
@@ -25,7 +38,10 @@ from src.controllers.schedule_generator_controller import schedule_generator_con
 from src.controllers.settings_controller import SettingsController
 from src.controllers.time_block_controller import TimeBlockController
 from src.models.configuration_model import (
-    ConfigValidationError, ValidationProblem, create_draft_config, validate_config,
+    ConfigValidationError,
+    ValidationProblem,
+    create_draft_config,
+    validate_config,
 )
 from src.views.configuration_editor import PANEL_COMBINATIONS
 
@@ -92,12 +108,18 @@ class SchedulerAgentState:
 
     def get_config_summary(self) -> ToolResult:
         config = self.config.config
-        return self._result(True, "\n".join(
-            f"{name}: {len(items)}" for name, items in (
-                ("Rooms", config.rooms), ("Labs", config.labs),
-                ("Courses", config.courses), ("Faculty", config.faculty),
-            )
-        ))
+        return self._result(
+            True,
+            "\n".join(
+                f"{name}: {len(items)}"
+                for name, items in (
+                    ("Rooms", config.rooms),
+                    ("Labs", config.labs),
+                    ("Courses", config.courses),
+                    ("Faculty", config.faculty),
+                )
+            ),
+        )
 
     def inspect_configuration(self, area: str = "all") -> ToolResult:
         payload = self.config.model_dump(mode="json")
@@ -117,7 +139,8 @@ class SchedulerAgentState:
             ],
             time_blocks=slots["times"],
             global_settings={
-                "limit": payload["limit"], "optimizer_flags": payload["optimizer_flags"],
+                "limit": payload["limit"],
+                "optimizer_flags": payload["optimizer_flags"],
                 "max_time_gap": slots["max_time_gap"],
                 "min_time_overlap": slots["min_time_overlap"],
             },
@@ -143,13 +166,29 @@ class SchedulerAgentState:
                 defaults = {
                     "rooms": {"capacity": 1, "features": [], "times": None},
                     "labs": {"capacity": 1, "features": [], "times": None},
-                    "courses": dict(credits=3, capacity=1, room=[], lab=[], conflicts=[],
-                                    faculty=None, modality="in_person",
-                                    required_room_features=[], required_lab_features=[],
-                                    reserve_room_during_lab=False),
-                    "faculty": dict(maximum_credits=12, maximum_days=5, minimum_credits=0,
-                                    unique_course_limit=3, times={}, course_preferences={},
-                                    room_preferences={}, lab_preferences={}, mandatory_days=[]),
+                    "courses": {
+                        "credits": 3,
+                        "capacity": 1,
+                        "room": [],
+                        "lab": [],
+                        "conflicts": [],
+                        "faculty": None,
+                        "modality": "in_person",
+                        "required_room_features": [],
+                        "required_lab_features": [],
+                        "reserve_room_during_lab": False,
+                    },
+                    "faculty": {
+                        "maximum_credits": 12,
+                        "maximum_days": 5,
+                        "minimum_credits": 0,
+                        "unique_course_limit": 3,
+                        "times": {},
+                        "course_preferences": {},
+                        "room_preferences": {},
+                        "lab_preferences": {},
+                        "mandatory_days": [],
+                    },
                     "class_patterns": {},
                 }[area]
                 for field, default in defaults.items():
@@ -181,10 +220,15 @@ class SchedulerAgentState:
                 for block in (TimeBlock.model_validate(value) for value in blocks):
                     TimeBlockController.add_block(
                         self.config.time_slot_config.times,
-                        day, block.start, block.spacing, block.end,
+                        day,
+                        block.start,
+                        block.spacing,
+                        block.end,
                     )
             else:
-                return self._result(False, f"Items cannot be created in configuration area '{area}'.")
+                return self._result(
+                    False, f"Items cannot be created in configuration area '{area}'."
+                )
         except (ValidationError, TypeError, ValueError) as error:
             return self._result(False, f"Could not create {area} item: {error}")
         created_key = item_key or (key if "key" in locals() else "")
@@ -217,7 +261,9 @@ class SchedulerAgentState:
                 pattern = self._find_pattern(pattern_key)
                 index = self._meeting_index(pattern, day)
                 if index is None:
-                    return self._result(False, f"No meeting found for pattern {pattern_key} on {day}.")
+                    return self._result(
+                        False, f"No meeting found for pattern {pattern_key} on {day}."
+                    )
                 values = pattern.meetings[index].model_dump(mode="json")
                 values.update(item)
                 updated = Meeting.model_validate(values)
@@ -243,7 +289,9 @@ class SchedulerAgentState:
                     return self._result(False, message)
                 self._apply_item_values(area, parsed, existing=existing)
             else:
-                return self._result(False, f"Items cannot be updated in configuration area '{area}'.")
+                return self._result(
+                    False, f"Items cannot be updated in configuration area '{area}'."
+                )
         except (ValidationError, TypeError, ValueError) as error:
             return self._result(False, f"Could not update {area} item '{item_key}': {error}")
         return self._result(True, f"Updated {area} item '{item_key}'.")
@@ -425,8 +473,11 @@ class SchedulerAgentState:
     def _parse_item(area: str, item: JsonObject) -> ConfigurationItem:
         try:
             return {
-                "rooms": RoomConfig, "labs": LabConfig, "courses": CourseConfig,
-                "faculty": FacultyConfig, "class_patterns": ClassPattern,
+                "rooms": RoomConfig,
+                "labs": LabConfig,
+                "courses": CourseConfig,
+                "faculty": FacultyConfig,
+                "class_patterns": ClassPattern,
             }[area].model_validate(item)
         except KeyError as error:
             raise ValueError(f"Unknown configuration area '{area}'.") from error
@@ -454,9 +505,10 @@ class SchedulerAgentState:
                 first.course_id.casefold() == second.course_id.casefold()
                 and first.section_id == second.section_id
             )
-        return cls._item_identity(area, first).casefold() == cls._item_identity(
-            area, second
-        ).casefold()
+        return (
+            cls._item_identity(area, first).casefold()
+            == cls._item_identity(area, second).casefold()
+        )
 
     def _duplicate_item(
         self,
@@ -482,8 +534,7 @@ class SchedulerAgentState:
         if times is None:
             return None
         return {
-            day: [f"{item.start}-{item.end}" for item in ranges]
-            for day, ranges in times.items()
+            day: [f"{item.start}-{item.end}" for item in ranges] for day, ranges in times.items()
         }
 
     def _apply_item_values(
@@ -495,32 +546,68 @@ class SchedulerAgentState:
     ) -> None:
         operations = {
             "rooms": (
-                RoomConfig, RoomController, self.config.config.rooms,
-                "add_room", "update_room", ("name", "capacity", "features", "times"),
+                RoomConfig,
+                RoomController,
+                self.config.config.rooms,
+                "add_room",
+                "update_room",
+                ("name", "capacity", "features", "times"),
             ),
             "labs": (
-                LabConfig, LabController, self.config.config.labs,
-                "add_lab", "update_lab", ("name", "capacity", "features", "times"),
+                LabConfig,
+                LabController,
+                self.config.config.labs,
+                "add_lab",
+                "update_lab",
+                ("name", "capacity", "features", "times"),
             ),
             "faculty": (
-                FacultyConfig, FacultyController, self.config.config.faculty,
-                "add_member", "update_member", (
-                    "name", "maximum_credits", "minimum_credits", "unique_course_limit",
-                    "times", "maximum_days", "course_preferences", "room_preferences",
-                    "lab_preferences", "mandatory_days",
+                FacultyConfig,
+                FacultyController,
+                self.config.config.faculty,
+                "add_member",
+                "update_member",
+                (
+                    "name",
+                    "maximum_credits",
+                    "minimum_credits",
+                    "unique_course_limit",
+                    "times",
+                    "maximum_days",
+                    "course_preferences",
+                    "room_preferences",
+                    "lab_preferences",
+                    "mandatory_days",
                 ),
             ),
             "courses": (
-                CourseConfig, CourseController, self.config.config.courses,
-                "add_course", "update_course", (
-                    "course_id", "section_id", "credits", "capacity", "modality",
-                    "room", "lab", "required_room_features", "required_lab_features",
-                    "reserve_room_during_lab", "conflicts", "faculty",
+                CourseConfig,
+                CourseController,
+                self.config.config.courses,
+                "add_course",
+                "update_course",
+                (
+                    "course_id",
+                    "section_id",
+                    "credits",
+                    "capacity",
+                    "modality",
+                    "room",
+                    "lab",
+                    "required_room_features",
+                    "required_lab_features",
+                    "reserve_room_during_lab",
+                    "conflicts",
+                    "faculty",
                 ),
             ),
             "class_patterns": (
-                ClassPattern, ClassPatternController, self.config.time_slot_config.classes,
-                "add_pattern", "update_pattern", ("credits", "meetings", "disabled", "start_time"),
+                ClassPattern,
+                ClassPatternController,
+                self.config.time_slot_config.classes,
+                "add_pattern",
+                "update_pattern",
+                ("credits", "meetings", "disabled", "start_time"),
             ),
         }
         try:
@@ -530,10 +617,13 @@ class SchedulerAgentState:
         item = self._require_item_type(item, model)
         is_update = existing is not None
         current = self._require_item_type(existing, model) if is_update else None
+        availability = (
+            self._availability_values(self._require_item_type(item, RoomConfig).times)
+            if area == "rooms"
+            else None
+        )
         values = tuple(
-            self._availability_values(item.times)
-            if area == "rooms" and field == "times"
-            else getattr(item, field)
+            availability if area == "rooms" and field == "times" else getattr(item, field)
             for field in fields
         )
         method = getattr(controller, update if is_update else add)
@@ -568,9 +658,7 @@ class SchedulerAgentState:
                 return f"No class pattern found at index {index}."
             return index
         if area == "courses":
-            course_id, section = (
-                item_key.split("::", 1) if "::" in item_key else (item_key, None)
-            )
+            course_id, section = item_key.split("::", 1) if "::" in item_key else (item_key, None)
             matches = [
                 index
                 for index, course in enumerate(collection)
