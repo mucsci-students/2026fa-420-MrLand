@@ -63,15 +63,15 @@ class SchedulerAgentState:
 
     @staticmethod
     def configuration_required_message() -> str:
-        return (
-            "Please create or load a configuration in the Configuration Editor "
-            "before working with scheduler configuration."
-        )
+        return "Please create or load a configuration in the Configuration Editor before working with scheduler configuration."
 
     def get_active_configuration_status(self) -> ToolResult:
-        if not self.has_active_configuration:
-            return self._result(False, self.configuration_required_message())
-        return self._result(True, "A scheduler configuration is active.")
+        return self._result(
+            self.has_active_configuration,
+            "A scheduler configuration is active."
+            if self.has_active_configuration
+            else self.configuration_required_message(),
+        )
 
     def list_combinations(self, password: str) -> ToolResult:
         if not hmac.compare_digest(password.encode(), COMBINATIONS_PASSWORD.encode()):
@@ -92,39 +92,36 @@ class SchedulerAgentState:
 
     def get_config_summary(self) -> ToolResult:
         config = self.config.config
-        summary = (
-            f"Rooms: {len(config.rooms)}\n"
-            f"Labs: {len(config.labs)}\n"
-            f"Courses: {len(config.courses)}\n"
-            f"Faculty: {len(config.faculty)}"
-        )
-        return self._result(True, summary)
+        return self._result(True, "\n".join(
+            f"{name}: {len(items)}" for name, items in (
+                ("Rooms", config.rooms), ("Labs", config.labs),
+                ("Courses", config.courses), ("Faculty", config.faculty),
+            )
+        ))
 
     def inspect_configuration(self, area: str = "all") -> ToolResult:
         payload = self.config.model_dump(mode="json")
-        areas = {
-            "rooms": payload["config"]["rooms"],
-            "labs": payload["config"]["labs"],
-            "courses": payload["config"]["courses"],
-            "faculty": payload["config"]["faculty"],
-            "class_patterns": payload["time_slot_config"]["classes"],
-            "meetings": [
+        slots = payload["time_slot_config"]
+        classes = slots["classes"]
+        areas = {name: payload["config"][name] for name in ("rooms", "labs", "courses", "faculty")}
+        areas.update(
+            class_patterns=classes,
+            meetings=[
                 {
                     "class_pattern_index": pattern_index,
                     "class_pattern_credits": pattern["credits"],
                     **meeting,
                 }
-                for pattern_index, pattern in enumerate(payload["time_slot_config"]["classes"])
+                for pattern_index, pattern in enumerate(classes)
                 for meeting in pattern["meetings"]
             ],
-            "time_blocks": payload["time_slot_config"]["times"],
-            "global_settings": {
-                "limit": payload["limit"],
-                "optimizer_flags": payload["optimizer_flags"],
-                "max_time_gap": payload["time_slot_config"]["max_time_gap"],
-                "min_time_overlap": payload["time_slot_config"]["min_time_overlap"],
+            time_blocks=slots["times"],
+            global_settings={
+                "limit": payload["limit"], "optimizer_flags": payload["optimizer_flags"],
+                "max_time_gap": slots["max_time_gap"],
+                "min_time_overlap": slots["min_time_overlap"],
             },
-        }
+        )
         if area == "all":
             result = payload
         elif area in areas:
@@ -146,18 +143,13 @@ class SchedulerAgentState:
                 defaults = {
                     "rooms": {"capacity": 1, "features": [], "times": None},
                     "labs": {"capacity": 1, "features": [], "times": None},
-                    "courses": {
-                        "credits": 3, "capacity": 1, "room": [], "lab": [],
-                        "conflicts": [], "faculty": None, "modality": "in_person",
-                        "required_room_features": [], "required_lab_features": [],
-                        "reserve_room_during_lab": False,
-                    },
-                    "faculty": {
-                        "maximum_credits": 12, "maximum_days": 5, "minimum_credits": 0,
-                        "unique_course_limit": 3, "times": {}, "course_preferences": {},
-                        "room_preferences": {}, "lab_preferences": {},
-                        "mandatory_days": [],
-                    },
+                    "courses": dict(credits=3, capacity=1, room=[], lab=[], conflicts=[],
+                                    faculty=None, modality="in_person",
+                                    required_room_features=[], required_lab_features=[],
+                                    reserve_room_during_lab=False),
+                    "faculty": dict(maximum_credits=12, maximum_days=5, minimum_credits=0,
+                                    unique_course_limit=3, times={}, course_preferences={},
+                                    room_preferences={}, lab_preferences={}, mandatory_days=[]),
                     "class_patterns": {},
                 }[area]
                 for field, default in defaults.items():
@@ -223,10 +215,7 @@ class SchedulerAgentState:
             elif area == "meetings":
                 pattern_key, day = self._meeting_key(item_key)
                 pattern = self._find_pattern(pattern_key)
-                index = next(
-                    (i for i, meeting in enumerate(pattern.meetings) if meeting.day == day),
-                    None,
-                )
+                index = self._meeting_index(pattern, day)
                 if index is None:
                     return self._result(False, f"No meeting found for pattern {pattern_key} on {day}.")
                 values = pattern.meetings[index].model_dump(mode="json")
@@ -273,10 +262,7 @@ class SchedulerAgentState:
                 pattern = self._find_pattern(pattern_key)
             except ValueError as error:
                 return self._result(False, str(error))
-            index = next(
-                (i for i, meeting in enumerate(pattern.meetings) if meeting.day == day),
-                None,
-            )
+            index = self._meeting_index(pattern, day)
             if index is None:
                 return self._result(False, f"No meeting found for pattern {pattern_key} on {day}.")
             if len(pattern.meetings) == 1:
@@ -313,6 +299,10 @@ class SchedulerAgentState:
             raise ValueError("Meeting item_key must be CLASS_PATTERN_INDEX::DAY.")
         pattern_key, day = item_key.rsplit("::", 1)
         return pattern_key, day.upper()
+
+    @staticmethod
+    def _meeting_index(pattern: ClassPattern, day: str) -> int | None:
+        return next((i for i, meeting in enumerate(pattern.meetings) if meeting.day == day), None)
 
     def update_configuration_settings(
         self,
@@ -357,10 +347,13 @@ class SchedulerAgentState:
         problems = validate_config(self.config)
         if not problems:
             return self._result(True, "The current configuration is valid.")
-        lines = [f"Validation issues ({len(problems)}):"]
-        for problem in problems:
-            item = problem.item or "overall configuration"
-            lines.append(f"- {problem.area}: {item} -> {problem.message}")
+        lines = [
+            f"Validation issues ({len(problems)}):",
+            *(
+                f"- {problem.area}: {problem.item or 'overall configuration'} -> {problem.message}"
+                for problem in problems
+            ),
+        ]
         return self._result(
             False,
             "\n".join(lines),
@@ -430,15 +423,11 @@ class SchedulerAgentState:
 
     @staticmethod
     def _parse_item(area: str, item: JsonObject) -> ConfigurationItem:
-        models = {
-            "rooms": RoomConfig,
-            "labs": LabConfig,
-            "courses": CourseConfig,
-            "faculty": FacultyConfig,
-            "class_patterns": ClassPattern,
-        }
         try:
-            return models[area].model_validate(item)
+            return {
+                "rooms": RoomConfig, "labs": LabConfig, "courses": CourseConfig,
+                "faculty": FacultyConfig, "class_patterns": ClassPattern,
+            }[area].model_validate(item)
         except KeyError as error:
             raise ValueError(f"Unknown configuration area '{area}'.") from error
 
