@@ -26,10 +26,6 @@ from src.models.configuration_observer import (
     capture_entity_snapshot,
     publish_entity_changes,
 )
-from src.models.quality_grade_settings_repository import (
-    save_quality_grade_settings,
-)
-from src.models.quality_grading import QualityGradeSettings, settings_from_document
 
 T = TypeVar("T")
 
@@ -44,7 +40,6 @@ class ConfigurationController:
     def __init__(self, configuration: CombinedConfig | None = None) -> None:
         self.config_service = ConfigService()
         self.configuration = configuration
-        self.quality_grade_settings = QualityGradeSettings()
         self._has_valid_configuration = configuration is not None and not validate_config(
             configuration
         )
@@ -86,7 +81,6 @@ class ConfigurationController:
         """
         with self._lock:
             self.configuration = create_draft_config()
-            self.quality_grade_settings = QualityGradeSettings()
             self._has_valid_configuration = False
 
             return self.configuration
@@ -115,38 +109,16 @@ class ConfigurationController:
                 file_name = f"{file_name}.json"
 
             document = self.configuration.model_dump(mode="json")
-            if self.quality_grade_settings != QualityGradeSettings():
-                document["quality_grade_settings"] = self.quality_grade_settings.model_dump(
-                    mode="json"
-                )
             content = json.dumps(document, indent=4).encode("utf-8")
             return content, file_name, "application/json"
 
     # Load and validate a configuration from an uploaded JSON file
-    def load_uploaded_configuration(
-        self,
-        content: bytes,
-        config_name: str | None = None,
-    ) -> CombinedConfig:
-        quality_grade_settings = settings_from_document(json.loads(content))
+    def load_uploaded_configuration(self, content: bytes) -> CombinedConfig:
         configuration = self.config_service.load_uploaded(content)
         with self._lock:
             self.configuration = configuration
-            self.quality_grade_settings = quality_grade_settings
-            if config_name:
-                save_quality_grade_settings(config_name, quality_grade_settings)
             self._has_valid_configuration = True
             return self.configuration
-
-    def set_quality_grade_settings(
-        self,
-        config_name: str,
-        settings: QualityGradeSettings,
-    ) -> None:
-        """Update the active profile and persist it for future schedule analysis."""
-        with self._lock:
-            save_quality_grade_settings(config_name, settings)
-            self.quality_grade_settings = settings
 
     def validate_configuration(self) -> list[ValidationProblem]:
         """

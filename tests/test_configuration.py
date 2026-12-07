@@ -8,7 +8,6 @@ from scheduler.config import CombinedConfig
 from src.controllers.configuration_controller import ConfigurationController
 from src.models import configuration_model as config_model
 from src.models import configuration_repository as config_repo
-from src.models.quality_grading import QualityGradeSettings
 
 
 def make_valid_config() -> CombinedConfig:
@@ -352,40 +351,20 @@ def test_controller_export_configuration_returns_browser_download_data(controlle
     assert json.loads(content) == valid_config.model_dump(mode="json")
 
 
-def test_controller_keeps_uploaded_quality_targets_and_embeds_them_in_download(
-    controller, valid_config
-):
-    settings = QualityGradeSettings(max_faculty_gap_minutes=420)
+def test_controller_export_does_not_include_quality_targets(controller, valid_config):
     controller.configuration = valid_config
-    controller.set_quality_grade_settings("demo", settings)
     content, _, _ = controller.export_configuration("demo")
 
-    loaded = ConfigurationController()
-    loaded.load_uploaded_configuration(content, config_name="demo")
-    assert loaded.quality_grade_settings == settings
-    assert json.loads(content)["quality_grade_settings"] == settings.model_dump(mode="json")
-
-    other = ConfigurationController()
-    other.load_uploaded_configuration(
-        json.dumps(valid_config.model_dump(mode="json")).encode("utf-8"),
-        config_name="other",
-    )
-    assert other.quality_grade_settings == QualityGradeSettings()
+    assert "quality_grade_settings" not in json.loads(content)
 
 
-def test_controller_upload_preserves_custom_quality_targets_for_dotted_name(
-    controller, valid_config
-):
+def test_controller_ignores_legacy_quality_targets_on_upload(controller, valid_config):
     document = valid_config.model_dump(mode="json")
-    document["quality_grade_settings"] = {"max_faculty_gap_minutes": 420}
+    document["quality_grade_settings"] = {"this_legacy_value_is_ignored": True}
 
-    loaded = controller.load_uploaded_configuration(
-        json.dumps(document).encode(),
-        config_name="plan.final",
-    )
+    loaded = controller.load_uploaded_configuration(json.dumps(document).encode())
 
     assert loaded == valid_config
-    assert controller.quality_grade_settings.max_faculty_gap_minutes == 420
 
 
 def test_controller_export_configuration_requires_open_valid_config(controller):
@@ -415,7 +394,6 @@ def test_controller_apply_change_without_config_raises(controller):
 def test_controller_uploaded_config_rolls_back_invalid_change(controller, valid_config):
     loaded = controller.load_uploaded_configuration(
         json.dumps(valid_config.model_dump(mode="json")).encode("utf-8"),
-        config_name="demo",
     )
 
     accepted, problems = controller.apply_change(lambda: break_config(loaded))
@@ -488,7 +466,6 @@ def test_controller_observer_failure_rolls_back_entity_and_relationship_changes(
 def test_controller_new_configuration_resets_valid_baseline(controller, valid_config):
     controller.load_uploaded_configuration(
         json.dumps(valid_config.model_dump(mode="json")).encode("utf-8"),
-        config_name="demo",
     )
 
     draft = controller.new_configuration()  # baseline should reset
@@ -511,7 +488,7 @@ def test_controller_full_flow_create_edit_download_upload(controller):
     content, file_name, media_type = controller.export_configuration("flow")
 
     reloaded_controller = ConfigurationController()
-    reloaded = reloaded_controller.load_uploaded_configuration(content, config_name="flow")
+    reloaded = reloaded_controller.load_uploaded_configuration(content)
     assert file_name == "flow.json"
     assert media_type == "application/json"
     assert reloaded.model_dump() == expected.model_dump()

@@ -4,6 +4,8 @@ from unittest.mock import Mock
 from nicegui import ElementFilter, ui
 from nicegui.testing import user_simulation
 
+from src.models import quality_grade_settings_repository
+from src.models.quality_grade_settings_repository import load_quality_grade_settings
 from src.models.quality_grading import QualityGradeSettings, ScheduleGrades
 from src.models.schedule_analysis_model import (
     FacultyWorkload,
@@ -151,6 +153,29 @@ def test_statistics_overview_and_score_breakdown_show_requested_metrics():
                 assert "Scheduled Courses" not in breakdown_labels
                 assert "Faculty Workload Balance" in breakdown_labels
                 assert "Weekday Teaching-Hours Balance" in breakdown_labels
+
+    asyncio.run(simulate())
+
+
+def test_statistics_page_saves_app_wide_quality_targets(monkeypatch):
+    monkeypatch.setattr(quality_grade_settings_repository, "_settings", QualityGradeSettings())
+    comparison_refresh = Mock()
+
+    async def simulate():
+        async with user_simulation(
+            root=lambda: build_statistics_tab(
+                lambda: None,
+                on_quality_settings_change=comparison_refresh,
+            )
+        ) as user:
+            await user.open("/")
+            user.find(
+                kind=ui.number, content="Max weekly faculty gap for A (minutes)"
+            ).clear().type("420")
+            user.find("Save targets").click()
+
+            assert load_quality_grade_settings().max_faculty_gap_minutes == 420
+            comparison_refresh.assert_called_once()
 
     asyncio.run(simulate())
 
