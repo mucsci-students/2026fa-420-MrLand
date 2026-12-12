@@ -2,11 +2,10 @@
 
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.models.schedule_analysis_model import ScheduleAnalysis
 
-QUALITY_GRADE_SETTINGS_KEY = "quality_grade_settings"
 _GRADE_POINTS = {"A": 4, "B": 3, "C": 2, "D": 1, "F": 0}
 
 
@@ -20,19 +19,6 @@ class QualityGradeSettings(BaseModel):
     min_lab_utilization_percent: float = Field(default=50, ge=0, le=100)
     max_faculty_workload_stddev_hours: float = Field(default=2, ge=0)
     max_weekday_teaching_hours_stddev: float = Field(default=2, ge=0)
-
-
-def settings_from_document(document: object) -> QualityGradeSettings:
-    """Read the optional application metadata from a configuration document."""
-    if not isinstance(document, dict):
-        return QualityGradeSettings()
-    values = document.get(QUALITY_GRADE_SETTINGS_KEY)
-    if values is None:
-        return QualityGradeSettings()
-    try:
-        return QualityGradeSettings.model_validate(values)
-    except ValidationError as exc:
-        raise ValueError(f"Invalid quality grade settings: {exc}") from exc
 
 
 @dataclass(frozen=True)

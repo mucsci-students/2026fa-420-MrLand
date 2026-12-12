@@ -42,10 +42,7 @@ def schedule_generator() -> None:
                 return
 
             config_name = Path(file_name).stem
-            config = config_loader.load_uploaded_configuration(
-                content,
-                config_name=config_name,
-            )
+            config = config_loader.load_uploaded_configuration(content)
             selected_config["name"] = config_name
             selected_config["config"] = config
             show_config(config, f"Loaded: {config_name}")

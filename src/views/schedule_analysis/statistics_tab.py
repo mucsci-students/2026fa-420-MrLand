@@ -6,7 +6,10 @@ from nicegui import ui
 
 from src.controllers.schedule_analysis_controller import schedule_analysis_controller
 from src.controllers.schedule_controller import schedule_controller
-from src.models.quality_grade_settings_repository import load_quality_grade_settings
+from src.models.quality_grade_settings_repository import (
+    load_quality_grade_settings,
+    save_quality_grade_settings,
+)
 from src.models.quality_grading import QualityGradeSettings, grade_schedule_analysis
 from src.models.schedule_analysis_model import ResourceUsage, ScheduleAnalysis
 from src.models.schedule_viewer_model import ScheduleEntry
@@ -473,9 +476,7 @@ def build_statistics_comparison_panel(title: str):
             schedule_analysis_controller.analyze_schedule(entry) if entry is not None else None
         )
 
-        quality_settings = load_quality_grade_settings(
-            entry.config_name if entry is not None else None
-        )
+        quality_settings = load_quality_grade_settings()
 
         _update_analysis(
             analysis,
@@ -503,7 +504,10 @@ def build_statistics_comparison_panel(title: str):
     return refresh, update_title
 
 
-def build_statistics_tab(on_load_schedule: Callable[[], None]):
+def build_statistics_tab(
+    on_load_schedule: Callable[[], None],
+    on_quality_settings_change: Callable[[], None] | None = None,
+):
     """Build the Statistics tab and return its refresh callback."""
 
     # ---------------------------------------------------------
@@ -574,6 +578,53 @@ def build_statistics_tab(on_load_schedule: Callable[[], None]):
             )
 
         quality_values = _score_breakdown()
+
+    with surface_card(
+        "Quality Grade Targets",
+        "App-wide targets used to grade schedules, independent of their configurations.",
+    ):
+        ui.label(
+            "Targets define an A. Lower-is-better grades use 1.25×, 1.5×, and 2× "
+            "target limits for B, C, and D; utilization grades use 85%, 70%, and "
+            "50% of target minimums."
+        ).classes("text-xs").style("color: var(--text-muted)")
+        quality_settings = load_quality_grade_settings()
+        with ui.row().classes("w-full flex-wrap gap-3"):
+            faculty_gap_target = ui.number(
+                "Max weekly faculty gap for A (minutes)",
+                value=quality_settings.max_faculty_gap_minutes,
+                min=0,
+                step=30,
+            ).classes("w-72")
+            room_utilization_target = ui.number(
+                "Min room utilization for A (%)",
+                value=quality_settings.min_room_utilization_percent,
+                min=0,
+                max=100,
+                step=5,
+            ).classes("w-72")
+            lab_utilization_target = ui.number(
+                "Min lab utilization for A (%)",
+                value=quality_settings.min_lab_utilization_percent,
+                min=0,
+                max=100,
+                step=5,
+            ).classes("w-72")
+            faculty_balance_target = ui.number(
+                "Max faculty workload standard deviation for A (hours)",
+                value=quality_settings.max_faculty_workload_stddev_hours,
+                min=0,
+                step=0.25,
+            ).classes("w-72")
+            weekday_balance_target = ui.number(
+                "Max weekday teaching-hours standard deviation for A (hours)",
+                value=quality_settings.max_weekday_teaching_hours_stddev,
+                min=0,
+                step=0.25,
+            ).classes("w-72")
+        with ui.row().classes("w-full justify-end gap-2"):
+            ui.button("Reset targets", on_click=lambda: reset_quality_settings()).props("outline")
+            ui.button("Save targets", on_click=lambda: save_quality_settings()).props("unelevated")
 
     # ---------------------------------------------------------
     # Faculty Workload
@@ -719,9 +770,7 @@ def build_statistics_tab(on_load_schedule: Callable[[], None]):
         schedule_select.update()
         analysis = schedule_analysis_controller.analyze_selected_schedule()
         entry = schedule_controller.current
-        quality_settings = load_quality_grade_settings(
-            entry.config_name if entry is not None else None
-        )
+        quality_settings = load_quality_grade_settings()
         top_schedules_table.rows = _top_schedule_rows(
             entry.config_name if entry is not None else None,
             schedule_controller.generated_entries,
@@ -745,5 +794,60 @@ def build_statistics_tab(on_load_schedule: Callable[[], None]):
             lab_table,
             lab_heatmap,
         )
+
+    def refresh_quality_grade_views() -> None:
+        refresh_statistics()
+        if on_quality_settings_change is not None:
+            on_quality_settings_change()
+
+    def save_quality_settings() -> None:
+        gap_value = faculty_gap_target.value
+        if gap_value is None or not float(gap_value).is_integer():
+            ui.notify("Maximum faculty gap must be a whole number of minutes.", type="negative")
+            return
+        if any(
+            field.value is None
+            for field in (
+                room_utilization_target,
+                lab_utilization_target,
+                faculty_balance_target,
+                weekday_balance_target,
+            )
+        ):
+            ui.notify("Enter a value for every quality grade target.", type="negative")
+            return
+        try:
+            settings = QualityGradeSettings(
+                max_faculty_gap_minutes=int(gap_value),
+                min_room_utilization_percent=float(room_utilization_target.value),
+                min_lab_utilization_percent=float(lab_utilization_target.value),
+                max_faculty_workload_stddev_hours=float(faculty_balance_target.value),
+                max_weekday_teaching_hours_stddev=float(weekday_balance_target.value),
+            )
+        except (TypeError, ValueError) as exc:
+            ui.notify(str(exc), type="negative")
+            return
+        save_quality_grade_settings(settings)
+        refresh_quality_grade_views()
+        ui.notify("Quality grade targets saved.", type="positive")
+
+    def reset_quality_settings() -> None:
+        defaults = QualityGradeSettings()
+        faculty_gap_target.value = defaults.max_faculty_gap_minutes
+        room_utilization_target.value = defaults.min_room_utilization_percent
+        lab_utilization_target.value = defaults.min_lab_utilization_percent
+        faculty_balance_target.value = defaults.max_faculty_workload_stddev_hours
+        weekday_balance_target.value = defaults.max_weekday_teaching_hours_stddev
+        for field in (
+            faculty_gap_target,
+            room_utilization_target,
+            lab_utilization_target,
+            faculty_balance_target,
+            weekday_balance_target,
+        ):
+            field.update()
+        save_quality_grade_settings(defaults)
+        refresh_quality_grade_views()
+        ui.notify("Quality grade targets reset to defaults.", type="positive")
 
     return refresh_statistics

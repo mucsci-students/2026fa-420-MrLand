@@ -13,10 +13,6 @@ from pydantic import ValidationError
 from scheduler.config import CombinedConfig, SchedulerConfig, TimeSlotConfig
 
 from src.models.configuration_repository import clean_config_name
-from src.models.quality_grading import (
-    QUALITY_GRADE_SETTINGS_KEY,
-    settings_from_document,
-)
 
 _CONFIG_SCHEMA_PATH = (
     Path(__file__).resolve().parents[1] / "schemas" / "combined-config.schema.json"
@@ -187,9 +183,8 @@ class ConfigService:
         """Parse and validate an uploaded JSON configuration."""
         try:
             document = json.loads(content)
-            settings_from_document(document)
             if isinstance(document, dict):
-                document.pop(QUALITY_GRADE_SETTINGS_KEY, None)
+                document.pop("quality_grade_settings", None)
             config = CombinedConfig.model_validate(document)
         except Exception as exc:
             raise ValueError(f"Unable to parse configuration JSON: {exc}") from exc
